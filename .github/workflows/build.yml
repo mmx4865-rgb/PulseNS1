@@ -39,7 +39,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPULSENS1_BUILD_HOST_TEST=ON ${{ matrix.extra }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel 4
 
       - name: Offline smoke test
         shell: bash
