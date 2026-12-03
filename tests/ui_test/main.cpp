@@ -13,9 +13,24 @@
 #include <cstdio>
 
 static int failures = 0;
+static const bool onCI = juce::SystemStats::getEnvironmentVariable("GITHUB_ACTIONS", {}).isNotEmpty();
+
 static void check(bool ok, const juce::String& msg) {
     std::printf("  %s  %s\n", ok ? "ok  " : "FAIL", msg.toRawUTF8());
-    if (!ok) ++failures;
+    if (!ok) {
+        ++failures;
+        if (onCI) std::printf("::error::ui_test: %s\n", msg.toRawUTF8());
+    }
+}
+
+// Timing budgets: a hard failure locally, a warning on CI runners (no GPU,
+// shared CPUs, so paint times there say little about a real machine).
+static void budget(bool ok, const juce::String& msg) {
+    if (onCI && !ok) {
+        std::printf("  warn  %s\n::warning::ui_test: %s\n", msg.toRawUTF8(), msg.toRawUTF8());
+        return;
+    }
+    check(ok, msg);
 }
 
 static float paramValue(PulseNS1Processor& p, const char* id) { return p.state().getRawParameterValue(id)->load(); }
@@ -122,8 +137,8 @@ int main(int argc, char** argv) {
             const double live1 = timeIt(live, 1.0f), live15 = timeIt(live, 1.5f), live2 = timeIt(live, 2.0f);
             std::printf("  perf  meter tick %.2f / %.2f / %.2f ms @100/150/200%%, full repaint %.2f / %.2f ms @100/150%%\n",
                         live1, live15, live2, full1, full15);
-            check(live2 < 6.0, "meter tick at 200 % under 6 ms (keeps the host UI responsive)");
-            check(full15 < 25.0, "full repaint at 150 % under 25 ms");
+            budget(live2 < 6.0, "meter tick at 200 % under 6 ms (" + juce::String(live2, 2) + " ms)");
+            budget(full15 < 25.0, "full repaint at 150 % under 25 ms (" + juce::String(full15, 2) + " ms)");
         }
         snap(juce::String("theme_") + tName[t] + "@2x.png", 2.0f);
 

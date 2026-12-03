@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 #include <atomic>
 #include <limits>
@@ -17,7 +18,8 @@ static int failures = 0;
 #define CHECK(cond, msg)                                                      \
     do {                                                                      \
         if (cond) std::printf("  ok    %s\n", msg);                           \
-        else { std::printf("  FAIL  %s\n", msg); ++failures; }                \
+        else { std::printf("  FAIL  %s\n", msg); ++failures;                 \
+               if (std::getenv("GITHUB_ACTIONS")) std::printf("::error::host_test: %s\n", msg); } \
     } while (0)
 
 static std::unique_ptr<juce::AudioPluginInstance> load(juce::AudioPluginFormatManager& fm,
