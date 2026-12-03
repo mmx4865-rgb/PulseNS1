@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VoxKeep VERSION 0.1.0 LANGUAGES C CXX)
+project(PulseNS1 VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,9 +8,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-option(VOXKEEP_BUILD_PLUGIN "Build the JUCE VST3 plugin" ON)
-option(VOXKEEP_BUILD_TOOLS  "Build the offline test tool" ON)
-set(VOXKEEP_RNNOISE_MODEL_TARBALL "" CACHE FILEPATH
+option(PULSENS1_BUILD_PLUGIN "Build the JUCE VST3 plugin" ON)
+option(PULSENS1_BUILD_TOOLS  "Build the offline test tool" ON)
+set(PULSENS1_RNNOISE_MODEL_TARBALL "" CACHE FILEPATH
     "Local rnnoise_data-<hash>.tar.gz (downloaded from media.xiph.org when empty)")
 
 # ---------------------------------------------------------------------------
@@ -21,8 +21,8 @@ set(RNN_MODEL_DIR ${CMAKE_BINARY_DIR}/rnnoise_model)
 set(RNN_MODEL_TGZ ${RNN_MODEL_DIR}/rnnoise_data-${RNN_MODEL_HASH}.tar.gz)
 if(NOT EXISTS ${RNN_MODEL_DIR}/src/rnnoise_data.c)
   file(MAKE_DIRECTORY ${RNN_MODEL_DIR})
-  if(VOXKEEP_RNNOISE_MODEL_TARBALL)
-    file(COPY_FILE ${VOXKEEP_RNNOISE_MODEL_TARBALL} ${RNN_MODEL_TGZ})
+  if(PULSENS1_RNNOISE_MODEL_TARBALL)
+    file(COPY_FILE ${PULSENS1_RNNOISE_MODEL_TARBALL} ${RNN_MODEL_TGZ})
   else()
     message(STATUS "Downloading RNNoise model ${RNN_MODEL_HASH}")
     file(DOWNLOAD https://media.xiph.org/rnnoise/models/rnnoise_data-${RNN_MODEL_HASH}.tar.gz
@@ -78,11 +78,11 @@ if(MSVC)
   target_compile_definitions(vk_core PUBLIC _USE_MATH_DEFINES)
 endif()
 
-if(VOXKEEP_BUILD_TOOLS)
+if(PULSENS1_BUILD_TOOLS)
   add_executable(vk_offline tools/vk_offline.cpp)
   target_link_libraries(vk_offline PRIVATE vk_core)
 endif()
 
-if(VOXKEEP_BUILD_PLUGIN)
+if(PULSENS1_BUILD_PLUGIN)
   add_subdirectory(plugin)
 endif()

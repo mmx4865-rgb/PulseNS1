@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-VoxKeepEditor::VoxKeepEditor(VoxKeepProcessor& p)
+PulseNS1Editor::PulseNS1Editor(PulseNS1Processor& p)
     : AudioProcessorEditor(&p), proc_(p), generic_(p) {
     addAndMakeVisible(generic_);
     setResizable(true, true);
@@ -8,7 +8,7 @@ VoxKeepEditor::VoxKeepEditor(VoxKeepProcessor& p)
     startTimerHz(30);
 }
 
-void VoxKeepEditor::timerCallback() {
+void PulseNS1Editor::timerCallback() {
     const auto& m = proc_.meters();
     auto smooth = [](float& v, float target) { v += 0.35f * (target - v); };
     smooth(noiseRed_, m.noiseReductionDb.load());
@@ -22,7 +22,7 @@ void VoxKeepEditor::timerCallback() {
     repaint(meterArea_);
 }
 
-void VoxKeepEditor::paint(juce::Graphics& g) {
+void PulseNS1Editor::paint(juce::Graphics& g) {
     g.fillAll(juce::Colour(0xff1e1f22));
     auto r = meterArea_.reduced(8);
     g.setFont(13.0f);
@@ -62,7 +62,7 @@ void VoxKeepEditor::paint(juce::Graphics& g) {
     row("Voice (VAD)", vad_, juce::String((int)(vad_ * 100)) + " %", juce::Colour(0xffb07ce0));
 }
 
-void VoxKeepEditor::resized() {
+void PulseNS1Editor::resized() {
     auto r = getLocalBounds();
     meterArea_ = r.removeFromBottom(250);
     generic_.setBounds(r);

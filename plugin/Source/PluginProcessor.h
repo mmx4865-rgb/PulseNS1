@@ -14,10 +14,10 @@ inline constexpr const char* mix            = "mix";
 inline constexpr const char* latencyMode    = "latencyMode";
 } // namespace ParamID
 
-class VoxKeepProcessor : public juce::AudioProcessor {
+class PulseNS1Processor : public juce::AudioProcessor {
 public:
-    VoxKeepProcessor();
-    ~VoxKeepProcessor() override = default;
+    PulseNS1Processor();
+    ~PulseNS1Processor() override = default;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -64,5 +64,5 @@ private:
     std::atomic<float>* pMix_ = nullptr;
     std::atomic<float>* pLatency_ = nullptr;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoxKeepProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PulseNS1Processor)
 };

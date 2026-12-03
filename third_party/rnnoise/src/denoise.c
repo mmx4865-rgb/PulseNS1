@@ -504,7 +504,7 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
 }
 
 
-/* --- VoxKeep addition: analysis-only entry point (see rnnoise.h) --- */
+/* --- PulseNS1 addition: analysis-only entry point (see rnnoise.h) --- */
 int rnnoise_analyze_frame(DenoiseState *st, float *gains_out, float *bandE_out,
                           float *vad_out, float *pitch_corr_out, const float *in) {
   int i;

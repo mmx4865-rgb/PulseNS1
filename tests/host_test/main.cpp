@@ -1,8 +1,8 @@
-// Loads the built VoxKeep.vst3 through JUCE's VST3 host and checks the basics:
+// Loads the built PulseNS1.vst3 through JUCE's VST3 host and checks the basics:
 // parameters, state round trip, latency reporting, mono/stereo, sample rates,
 // varying block sizes, NaN/denormal safety and that processing is real-time.
 //
-//   vk_host_test path/to/VoxKeep.vst3
+//   vk_host_test path/to/PulseNS1.vst3
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
 
@@ -76,7 +76,7 @@ static bool runAudio(juce::AudioPluginInstance& p, int channels, double sr, int 
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::printf("usage: vk_host_test VoxKeep.vst3\n"); return 2; }
+    if (argc < 2) { std::printf("usage: vk_host_test PulseNS1.vst3\n"); return 2; }
     juce::ScopedJuceInitialiser_GUI juceInit;
     juce::AudioPluginFormatManager fm;
     fm.addFormat(new juce::VST3PluginFormat());

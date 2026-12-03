@@ -93,7 +93,7 @@ RNNOISE_EXPORT void rnnoise_destroy(DenoiseState *st);
  */
 RNNOISE_EXPORT float rnnoise_process_frame(DenoiseState *st, float *out, const float *in);
 
-/* --- VoxKeep addition (not part of upstream RNNoise) ---------------------
+/* --- PulseNS1 addition (not part of upstream RNNoise) ---------------------
  * Analysis-only variant of rnnoise_process_frame(): runs the feature
  * extraction and the RNN, but does not synthesize audio. Lets a host apply
  * the gains with its own (zero-latency) filter.

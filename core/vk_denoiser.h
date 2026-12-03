@@ -1,4 +1,4 @@
-// VoxKeep — zero-latency, shout-safe voice denoiser built around RNNoise.
+// PulseNS1 — zero-latency, shout-safe voice denoiser built around RNNoise.
 //
 // Signal flow (per channel, linked gains):
 //

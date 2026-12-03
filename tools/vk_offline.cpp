@@ -1,7 +1,7 @@
-// Offline test tool: run VoxKeep (or plain RNNoise baselines) over a WAV file.
+// Offline test tool: run PulseNS1 (or plain RNNoise baselines) over a WAV file.
 //
 //   vk_offline [options] in.wav out.wav
-//     --mode voxkeep|rnnoise|rnnoise-vad   (default voxkeep)
+//     --mode pulsens1|rnnoise|rnnoise-vad   (default pulsens1)
 //     --reduction dB      max noise attenuation           (default 30)
 //     --click-red dB      click attenuation               (default 8)
 //     --click-thr dBFS    click/loud threshold            (default -30)
@@ -12,7 +12,7 @@
 //     --block N           host block size to simulate     (default 256)
 //     --vad-thr 0..1      rnnoise-vad: gate threshold     (default 0.6)
 //     --grace ms          rnnoise-vad: hold time          (default 200)
-//     --trace file.csv    voxkeep: per-block meter trace
+//     --trace file.csv    pulsens1: per-block meter trace
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -54,7 +54,7 @@ static void runRnnoise(wav::Audio& a, bool vadGate, float vadThr, float graceMs)
 }
 
 int main(int argc, char** argv) {
-    std::string mode = "voxkeep", inPath, outPath, tracePath;
+    std::string mode = "pulsens1", inPath, outPath, tracePath;
     vk::Params p;
     int block = 256;
     float vadThr = 0.6f, grace = 200.0f;

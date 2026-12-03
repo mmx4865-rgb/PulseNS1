@@ -1,4 +1,4 @@
-# VoxKeep — 제로 레이턴시 · 고함 보존 보이스 디노이저 (RNNoise 기반 VST3)
+# PulseNS1 — 제로 레이턴시 · 고함 보존 보이스 디노이저 (RNNoise 기반 VST3)
 
 RNNoise의 신경망을 **분석에만** 쓰고, 실제 소리는 지연 없는 최소위상 필터로 처리하는 VST3 플러그인입니다.
 
@@ -27,7 +27,7 @@ in ─┬─[look-ahead 0 / 5 ms]─┬─[최소위상 FIR ← 32밴드 게인]
        빠른 엔벨로프 ─▶ 트랜지언트 판별 (클릭 vs 박수·큰 소리) ─┘
 ```
 
-- **RNNoise는 오디오를 버퍼링하지 않습니다.** 10 ms마다 32개 밴드 게인만 계산하고(`rnnoise_analyze_frame`, VoxKeep에서 추가한 함수), 그 게인으로 **최소위상 FIR**(약 10.7 ms 길이)을 다시 설계한 뒤 5 ms 동안 크로스페이드합니다. 오디오 경로에 버퍼링 지연이 없습니다.
+- **RNNoise는 오디오를 버퍼링하지 않습니다.** 10 ms마다 32개 밴드 게인만 계산하고(`rnnoise_analyze_frame`, PulseNS1에서 추가한 함수), 그 게인으로 **최소위상 FIR**(약 10.7 ms 길이)을 다시 설계한 뒤 5 ms 동안 크로스페이드합니다. 오디오 경로에 버퍼링 지연이 없습니다.
 - **SNR 가드:** 밴드마다 정상 잡음 바닥을 추적합니다. 바닥보다 14~26 dB 이상 큰 소리는 신경망 판단과 관계없이 통과시킵니다. 고함, 비명, 고음, 박수가 이 덕분에 살아남습니다.
 - **트랜지언트 판별:** 샘플 단위로 급격한 상승(+9 dB)을 감지하면 즉시 통과(o→1)시키고, 3 ms 동안 피크를 봅니다. 피크가 `Click Threshold`보다 작으면 **클릭**으로 보고 `Click Reduction`만큼 줄이고, 크면 박수나 큰 소리로 보고 그대로 통과시킵니다. 말하는 중에는 클릭 감쇠를 절반만 적용해서 자음이 상하지 않게 합니다.
 - **호흡:** 무성음이고, 잡음 형태이고, 중심 주파수가 5 kHz 미만이고, 말이 끝난 뒤 1.5 s 이내인 소리를 호흡으로 봅니다. 30 ms 뒤에는 **살리고**(신경망은 호흡을 잡음으로 지우려 하기 때문), 50 ms 뒤부터는 말소리 평균보다 `Breath Level` dB 아래로 **제한**합니다.
@@ -49,7 +49,7 @@ in ─┬─[look-ahead 0 / 5 ms]─┬─[최소위상 FIR ← 32밴드 게인]
 
 ### 미터 (UI 표시용)
 
-`VoxKeepProcessor::meters()` → `vk::Meters` (`core/vk_denoiser.h`). 오디오 스레드가 쓰고 UI 타이머에서 읽으면 됩니다. 모두 `std::atomic<float>`입니다.
+`PulseNS1Processor::meters()` → `vk::Meters` (`core/vk_denoiser.h`). 오디오 스레드가 쓰고 UI 타이머에서 읽으면 됩니다. 모두 `std::atomic<float>`입니다.
 
 | 필드 | 값 |
 |---|---|
@@ -69,27 +69,27 @@ in ─┬─[look-ahead 0 / 5 ms]─┬─[최소위상 FIR ← 32밴드 게인]
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
-# 결과: build/plugin/VoxKeep_artefacts/Release/VST3/VoxKeep.vst3
+# 결과: build/plugin/PulseNS1_artefacts/Release/VST3/PulseNS1.vst3
 ```
 
-- **Windows:** "x64 Native Tools for VS 2022"에서 위 명령을 실행합니다. 결과 `VoxKeep.vst3` 폴더를 `C:\Program Files\Common Files\VST3\`에 복사하면 됩니다.
+- **Windows:** "x64 Native Tools for VS 2022"에서 위 명령을 실행합니다. 결과 `PulseNS1.vst3` 폴더를 `C:\Program Files\Common Files\VST3\`에 복사하면 됩니다.
 - **GitHub Actions:** 저장소에 올리면 `.github/workflows/build.yml`이 Windows, macOS(VST3+AU, Universal), Linux 빌드와 테스트를 돌리고 아티팩트로 올려 줍니다.
-- RNNoise 모델(58 MB)은 configure 때 `media.xiph.org`에서 받아 SHA-256으로 검증합니다. 오프라인이면 `-DVOXKEEP_RNNOISE_MODEL_TARBALL=/path/rnnoise_data-<hash>.tar.gz`로 지정하세요.
+- RNNoise 모델(58 MB)은 configure 때 `media.xiph.org`에서 받아 SHA-256으로 검증합니다. 오프라인이면 `-DPULSENS1_RNNOISE_MODEL_TARBALL=/path/rnnoise_data-<hash>.tar.gz`로 지정하세요.
 - 로컬 JUCE 사용: `-DJUCE_DIR=/path/to/JUCE`
-- 테스트 도구만 빌드: `-DVOXKEEP_BUILD_PLUGIN=OFF`
+- 테스트 도구만 빌드: `-DPULSENS1_BUILD_PLUGIN=OFF`
 
 ## 4. 테스트
 
 ```bash
 # 오프라인 처리 (WAV → WAV). 기존 RNNoise와 비교하는 모드 포함
-build/vk_offline --mode voxkeep|rnnoise|rnnoise-vad [--low-latency] [--trace t.csv] in.wav out.wav
+build/vk_offline --mode pulsens1|rnnoise|rnnoise-vad [--low-latency] [--trace t.csv] in.wav out.wav
 
 # 합성 테스트 장면 생성 + 비교표 (python: numpy scipy soundfile, parquet면 pyarrow)
 python3 tests/make_scene.py <speech.parquet | 음성 WAV 폴더> scene/
 python3 tests/evaluate.py build/vk_offline scene/
 
-# VST3를 JUCE 호스트로 로드해서 검사 (-DVOXKEEP_BUILD_HOST_TEST=ON)
-build/plugin/vk_host_test_artefacts/Release/vk_host_test build/plugin/VoxKeep_artefacts/Release/VST3/VoxKeep.vst3
+# VST3를 JUCE 호스트로 로드해서 검사 (-DPULSENS1_BUILD_HOST_TEST=ON)
+build/plugin/vk_host_test_artefacts/Release/vk_host_test build/plugin/PulseNS1_artefacts/Release/VST3/PulseNS1.vst3
 ```
 
 ### 테스트 결과 (Linux, 48 kHz)
@@ -97,7 +97,7 @@ build/plugin/vk_host_test_artefacts/Release/vk_host_test build/plugin/VoxKeep_ar
 장면 구성: LibriSpeech 실제 음성, 팬 잡음 -52 dBFS, 합성한 고함·비명·고음·박수·클릭·호흡. 값은 구간별 **출력 레벨 − 입력 레벨(dB)**이며, 0에 가까울수록 보존된 것입니다.
 
 ```
-                                    VoxKeep 0ms    VoxKeep 5ms        RNNoise  RNNoise+VAD60
+                                    PulseNS1 0ms    PulseNS1 5ms        RNNoise  RNNoise+VAD60
 latency (ms)                                0.0            5.0           20.0           20.0
 noise-only section (dB)                   -28.2          -28.3          -56.5         -196.8
 normal speech (dB)                         -0.1           -0.1           -0.2           -0.2
@@ -135,6 +135,6 @@ CPU: 48 kHz 모노 기준 실시간의 약 30배, 즉 코어 하나의 약 3%입
 
 ## 6. 라이선스
 
-- RNNoise: BSD-3-Clause (`third_party/rnnoise/COPYING`). VoxKeep는 `rnnoise_analyze_frame()`만 추가했습니다.
+- RNNoise: BSD-3-Clause (`third_party/rnnoise/COPYING`). PulseNS1는 `rnnoise_analyze_frame()`만 추가했습니다.
 - JUCE 8: **AGPLv3 또는 상용 라이선스.** 소스를 공개하지 않고 배포·판매하려면 JUCE 상용 라이선스가 필요합니다.
-- VoxKeep 자체 코드의 라이선스는 아직 정하지 않았습니다.
+- PulseNS1 자체 코드의 라이선스는 아직 정하지 않았습니다.

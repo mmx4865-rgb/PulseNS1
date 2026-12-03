@@ -3,7 +3,7 @@
 
 using APVTS = juce::AudioProcessorValueTreeState;
 
-APVTS::ParameterLayout VoxKeepProcessor::createLayout() {
+APVTS::ParameterLayout PulseNS1Processor::createLayout() {
     using namespace juce;
     APVTS::ParameterLayout l;
     auto db = [](float v, int) { return String(v, 1) + " dB"; };
@@ -39,11 +39,11 @@ APVTS::ParameterLayout VoxKeepProcessor::createLayout() {
     return l;
 }
 
-VoxKeepProcessor::VoxKeepProcessor()
+PulseNS1Processor::PulseNS1Processor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts_(*this, nullptr, "VoxKeep", createLayout()) {
+      apvts_(*this, nullptr, "PulseNS1", createLayout()) {
     pReduction_ = apvts_.getRawParameterValue(ParamID::reduction);
     pClickRed_  = apvts_.getRawParameterValue(ParamID::clickReduction);
     pClickThr_  = apvts_.getRawParameterValue(ParamID::clickThreshold);
@@ -53,7 +53,7 @@ VoxKeepProcessor::VoxKeepProcessor()
     pLatency_   = apvts_.getRawParameterValue(ParamID::latencyMode);
 }
 
-vk::Params VoxKeepProcessor::readParams() const {
+vk::Params PulseNS1Processor::readParams() const {
     vk::Params p;
     p.reductionDb      = pReduction_->load();
     p.clickReductionDb = pClickRed_->load();
@@ -65,21 +65,21 @@ vk::Params VoxKeepProcessor::readParams() const {
     return p;
 }
 
-void VoxKeepProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+void PulseNS1Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     denoiser_.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     denoiser_.setParams(readParams());
     reportedLatency_ = denoiser_.getLatencySamples();
     setLatencySamples(reportedLatency_);
 }
 
-bool VoxKeepProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+bool PulseNS1Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
         return false;
     return layouts.getMainInputChannelSet() == out;
 }
 
-void VoxKeepProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+void PulseNS1Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
     const int numIn = getTotalNumInputChannels();
     for (int c = numIn; c < getTotalNumOutputChannels(); ++c)
@@ -94,21 +94,21 @@ void VoxKeepProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     denoiser_.process(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
 }
 
-juce::AudioProcessorEditor* VoxKeepProcessor::createEditor() {
-    return new VoxKeepEditor(*this);
+juce::AudioProcessorEditor* PulseNS1Processor::createEditor() {
+    return new PulseNS1Editor(*this);
 }
 
-void VoxKeepProcessor::getStateInformation(juce::MemoryBlock& destData) {
+void PulseNS1Processor::getStateInformation(juce::MemoryBlock& destData) {
     if (auto xml = apvts_.copyState().createXml())
         copyXmlToBinary(*xml, destData);
 }
 
-void VoxKeepProcessor::setStateInformation(const void* data, int sizeInBytes) {
+void PulseNS1Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
         if (xml->hasTagName(apvts_.state.getType()))
             apvts_.replaceState(juce::ValueTree::fromXml(*xml));
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new VoxKeepProcessor();
+    return new PulseNS1Processor();
 }

@@ -1,4 +1,4 @@
-"""Compare VoxKeep with plain RNNoise on a scene from make_scene.py.
+"""Compare PulseNS1 with plain RNNoise on a scene from make_scene.py.
 
     python3 tests/evaluate.py <path/to/vk_offline> <scene_dir> [extra vk_offline args...]
 
@@ -14,8 +14,8 @@ extra = sys.argv[3:]
 FS = 48000
 
 MODES = {
-    "VoxKeep 0ms": ["--mode", "voxkeep"] + extra,
-    "VoxKeep 5ms": ["--mode", "voxkeep", "--low-latency"] + extra,
+    "PulseNS1 0ms": ["--mode", "pulsens1"] + extra,
+    "PulseNS1 5ms": ["--mode", "pulsens1", "--low-latency"] + extra,
     "RNNoise": ["--mode", "rnnoise"],
     "RNNoise+VAD60": ["--mode", "rnnoise-vad", "--vad-thr", "0.6", "--grace", "200"],
 }
