@@ -70,6 +70,7 @@ int main(int argc, char** argv) {
         else if (s == "--mix") p.mix = std::atof(next());
         else if (s == "--low-latency") p.lowLatencyMode = true;
         else if (s == "--block") block = std::max(1, std::atoi(next()));
+        else if (s == "--air-tilt") p.airTiltDb = (float)std::atof(next());
         else if (s == "--vad-thr") vadThr = std::atof(next());
         else if (s == "--grace") grace = std::atof(next());
         else if (s == "--trace") tracePath = next();
@@ -95,7 +96,11 @@ int main(int argc, char** argv) {
         d.setParams(p);
         latency = d.getLatencySamples();
         FILE* tr = tracePath.empty() ? nullptr : std::fopen(tracePath.c_str(), "w");
-        if (tr) std::fprintf(tr, "time,vad,voicing,noise_red_db,click_db,breath_db,open,in_db,out_db,state\n");
+        if (tr) std::fprintf(tr, "time,vad,voicing,noise_red_db,click_db,breath_db,open,in_db,out_db,state");
+        if (tr) {
+            for (int b = 0; b < vk::kNumBands; ++b) std::fprintf(tr, ",g%d", b);
+            std::fprintf(tr, "\n");
+        }
         std::vector<float*> ptrs(nch);
         const size_t n = a.frames();
         for (size_t pos = 0; pos < n; pos += block) {
@@ -104,11 +109,13 @@ int main(int argc, char** argv) {
             d.process(ptrs.data(), nch, len);
             if (tr) {
                 const auto& m = d.meters();
-                std::fprintf(tr, "%.5f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.1f,%.1f,%d\n",
+                std::fprintf(tr, "%.5f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.1f,%.1f,%d",
                              (double)pos / a.sampleRate, m.vad.load(), m.voicing.load(),
                              m.noiseReductionDb.load(), m.clickGainDb.load(), m.breathGainDb.load(),
                              m.transientOpen.load(), m.inputDb.load(), m.outputDb.load(),
                              (int)d.transientState());
+                for (int b = 0; b < vk::kNumBands; ++b) std::fprintf(tr, ",%.4f", m.bandGain[b].load());
+                std::fprintf(tr, "\n");
             }
         }
         if (tr) std::fclose(tr);

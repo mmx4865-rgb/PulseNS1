@@ -295,8 +295,30 @@ void Denoiser::onAnalysisFrame(const float* frame) {
 
         rnnGain_[b] = g[b];
         float t = std::max({g[b], guard, voiceMin, breathKeep ? 1.0f : 0.0f});
-        t = std::max(t, floorLin);
-        bandTarget_[b] = t;
+        bandTarget_[b] = std::max(t, floorLin);
+    }
+
+    // Tone keeper. RNNoise (and the per-band SNR guard) cut the weak upper
+    // bands of a voice harder than its body, which tilts the voice dark and
+    // muffled. Let the bands above the body follow the body's opening, at most
+    // airTiltDb (reached at 8 kHz) below it. In pauses the body is closed too,
+    // so noise there is still removed in full.
+    {
+        float bodyDb = 0.0f;
+        int nBody = 0;
+        for (int b = 0; b < kNumBands; ++b)
+            if (kBandHz[b] >= 300.0f && kBandHz[b] <= 3400.0f) { bodyDb += linToDb(bandTarget_[b]); ++nBody; }
+        bodyDb /= (float)std::max(nBody, 1);
+        for (int b = 0; b < kNumBands; ++b) {
+            if (kBandHz[b] <= 3400.0f) continue;
+            const float ramp = std::clamp((kBandHz[b] - 3400.0f) / (8000.0f - 3400.0f), 0.0f, 1.0f);
+            const float limit = dbToLin(bodyDb - params_.airTiltDb * ramp);
+            bandTarget_[b] = std::max(bandTarget_[b], std::min(limit, 1.0f));
+        }
+    }
+
+    for (int b = 0; b < kNumBands; ++b) {
+        const float t = bandTarget_[b];
         if (t > bandSmooth_[b]) bandSmooth_[b] = t;
         else bandSmooth_[b] = t + (bandSmooth_[b] - t) * relCoef;
     }

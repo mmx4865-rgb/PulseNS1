@@ -35,6 +35,10 @@ struct Params {
     bool  breathControl    = true;
     float mix              = 1.0f;   // 0 = dry, 1 = fully processed
     bool  lowLatencyMode   = false;  // false: 0 ms. true: 5 ms look-ahead (better click handling)
+    // Tone keeper: while speech keeps the voice body (300 Hz - 3.4 kHz) open,
+    // bands above 3.4 kHz may be cut at most this much more than the body.
+    // Stops the high-frequency tilt (dull / muffled voice). 0 = same as body.
+    float airTiltDb        = 1.5f;
 };
 
 // Read-only values for a UI. Written by the audio thread, read anywhere.
