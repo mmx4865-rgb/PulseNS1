@@ -71,16 +71,36 @@ jobs:
           TEST=$(find build -type f \( -name vk_ui_test -o -name vk_ui_test.exe \) | head -1)
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$TEST" smoke_in.wav ui_shots 3; else "$TEST" smoke_in.wav ui_shots 3; fi
 
+      - name: Ad-hoc code signing (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Apple Silicon refuses to load unsigned plug-in bundles (Logic, Ableton, ...).
+          for b in $(find build -type d \( -name PulseNS1.component -o -name PulseNS1.vst3 \) -path "*Release*"); do
+            codesign --force --deep --sign - "$b"
+            codesign --verify --deep --strict --verbose=2 "$b"
+          done
+
       - name: AU validation (Logic / GarageBand)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "$(find build -type d -name PulseNS1.component | head -1)" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "$(find build -type d -name PulseNS1.component -path "*Release*" | head -1)" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 3
-          auval -a | grep -i -E "pulse|Plns" || true
-          auval -v aufx Pns1 Plns
+          auval -a > auval_list.txt 2>&1 || true
+          grep -i -E "Plns|pulse" auval_list.txt || echo "::warning::PulseNS1 not in auval -a list"
+          set +e
+          auval -v aufx Pns1 Plns > auval.txt 2>&1
+          rc=$?
+          set -e
+          tail -40 auval.txt
+          if [ $rc -ne 0 ]; then
+            # surface the reason as public annotations
+            grep -E "FATAL|ERROR|FAIL|WARNING|didn't|Cannot|error" auval.txt | head -8 | while IFS= read -r l; do echo "::error::auval: $l"; done
+            exit $rc
+          fi
 
       - name: Collect artifacts
         shell: bash
