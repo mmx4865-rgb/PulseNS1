@@ -119,15 +119,20 @@ public:
         const auto& F = Fonts::get();
         // spectrum: gradient bars with glow
         const float gap = 3.0f, bw = (kSpec.getWidth() - gap * (kBands - 1)) / kBands;
-        juce::Path all;
+        // Cheap glow (two translucent halos) instead of a blurred shadow: this is
+        // repainted ~30x per second on the host's UI thread.
+        juce::RectangleList<float> bars;
         for (int b = 0; b < kBands; ++b) {
             const float db = 20.0f * std::log10(juce::jmax(L.bands[b], 1e-4f));
             const float h = juce::jmax(2.0f, kSpec.getHeight() * juce::jlimit(0.0f, 1.0f, (db + 48.0f) / 48.0f));
-            all.addRectangle(kSpec.getX() + (float)b * (bw + gap), kSpec.getBottom() - h, bw, h);
+            bars.addWithoutMerging({kSpec.getX() + (float)b * (bw + gap), kSpec.getBottom() - h, bw, h});
         }
-        glow(g, all, Colour(0xff5abeff).withAlpha(0.35f), 10);
+        for (auto [grow, alpha] : {std::pair{4.0f, 0.06f}, {2.0f, 0.10f}}) {
+            g.setColour(Colour(0xff5abeff).withAlpha(alpha));
+            for (auto& r : bars) g.fillRect(r.expanded(grow, grow).withBottom(kSpec.getBottom()));
+        }
         g.setGradientFill(ColourGradient(cViolet.withAlpha(0.9f), 0, kSpec.getY(), cCyan.withAlpha(0.9f), 0, kSpec.getBottom(), false));
-        g.fillPath(all);
+        for (auto& r : bars) g.fillRect(r);
 
         // live bars
         const float fr[2] = {L.nr / L.nrMax, (L.inDb + 60.0f) / 60.0f};
@@ -143,11 +148,12 @@ public:
     }
 
     static void neonFill(Graphics& g, Rectangle<float> r) {
-        juce::Path p;
-        p.addRectangle(r);
-        glow(g, p, Colour(0xb35ac8ff), 8);
+        for (auto [grow, alpha] : {std::pair{4.0f, 0.08f}, {2.0f, 0.16f}}) {
+            g.setColour(Colour(0xff5ac8ff).withAlpha(alpha));
+            g.fillRoundedRectangle(r.expanded(grow), grow);
+        }
         g.setGradientFill(ColourGradient(cCyan, r.getX(), 0, cViolet, kTrackR, 0, false));
-        g.fillPath(p);
+        g.fillRect(r);
     }
 
     void drawKnob(Graphics& g, Knob& s) override {
@@ -186,9 +192,11 @@ public:
         if (pos > 0.002f) {
             juce::Path lit;
             lit.addCentredArc(c.x, c.y, rm, rm, 0.0f, a0, aV, true);
-            juce::Path stroke;
-            juce::PathStrokeType(thick).createStrokedPath(stroke, lit);
-            glow(g, stroke, Colour(0xff46dcff).withAlpha(0.55f), 12);
+            // halo: wider translucent strokes (cheaper than a blurred shadow while dragging)
+            for (auto [w, alpha] : {std::pair{thick + 14.0f, 0.06f}, {thick + 8.0f, 0.10f}, {thick + 3.0f, 0.18f}}) {
+                g.setColour(Colour(0xff46dcff).withAlpha(alpha));
+                g.strokePath(lit, juce::PathStrokeType(w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
             // light builds up along the arc: dim blue at the start, bright cyan at the tip
             const int n = juce::jmax(2, (int)(pos * 64.0f));
             for (int i = 0; i < n; ++i) {

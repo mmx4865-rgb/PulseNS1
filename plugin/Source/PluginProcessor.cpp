@@ -79,26 +79,40 @@ void PulseNS1Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 bool PulseNS1Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
-        return false;
-    return layouts.getMainInputChannelSet() == out;
+    // mono -> mono, stereo -> stereo, and mono -> stereo (mono mic on a stereo
+    // track / bus, common in Studio One, Cubase, FL Studio and OBS).
+    const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    return in == out || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());
 }
 
-void PulseNS1Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+void PulseNS1Processor::run(juce::AudioBuffer<float>& buffer, bool forceDry) {
     juce::ScopedNoDenormals noDenormals;
-    const int numIn = getTotalNumInputChannels();
-    for (int c = numIn; c < getTotalNumOutputChannels(); ++c)
-        buffer.clear(c, 0, buffer.getNumSamples());
+    const int n = buffer.getNumSamples();
+    const int numIn = juce::jmin(getTotalNumInputChannels(), buffer.getNumChannels());
+    const int numOut = juce::jmin(getTotalNumOutputChannels(), buffer.getNumChannels());
+    if (n <= 0 || numOut <= 0) return;
+    if (numIn == 0) {
+        buffer.clear();
+        return;
+    }
+    // mono in, stereo out: process both outputs from the mono input
+    for (int c = numIn; c < numOut; ++c) buffer.copyFrom(c, 0, buffer, 0, 0, n);
 
-    denoiser_.setParams(readParams());
+    auto prm = readParams();
+    if (forceDry) prm.mix = 0.0f;
+    denoiser_.setParams(prm);
     const int lat = denoiser_.getLatencySamples();
     if (lat != reportedLatency_) {
         reportedLatency_ = lat;
         setLatencySamples(lat);
     }
-    denoiser_.process(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+    denoiser_.process(buffer.getArrayOfWritePointers(), numOut, n);
 }
+
+void PulseNS1Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run(buffer, false); }
+
+void PulseNS1Processor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run(buffer, true); }
 
 juce::AudioProcessorParameter* PulseNS1Processor::getBypassParameter() const {
     return apvts_.getParameter(ParamID::bypass);
@@ -109,14 +123,21 @@ juce::AudioProcessorEditor* PulseNS1Processor::createEditor() {
 }
 
 void PulseNS1Processor::getStateInformation(juce::MemoryBlock& destData) {
-    if (auto xml = apvts_.copyState().createXml())
+    auto st = apvts_.copyState(); // thread-safe copy
+    st.setProperty("uiTheme", uiTheme.load(), nullptr);
+    st.setProperty("uiZoom", (double)uiZoom.load(), nullptr);
+    if (auto xml = st.createXml())
         copyXmlToBinary(*xml, destData);
 }
 
 void PulseNS1Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(apvts_.state.getType()))
-            apvts_.replaceState(juce::ValueTree::fromXml(*xml));
+        if (xml->hasTagName(apvts_.state.getType())) {
+            auto st = juce::ValueTree::fromXml(*xml);
+            uiTheme = juce::jlimit(0, 3, (int)st.getProperty("uiTheme", uiTheme.load()));
+            uiZoom = juce::jlimit(0.7f, 1.5f, (float)(double)st.getProperty("uiZoom", (double)uiZoom.load()));
+            apvts_.replaceState(st);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {

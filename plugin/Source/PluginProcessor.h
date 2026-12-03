@@ -24,7 +24,11 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host-side bypass (hosts that bypass without our bypass parameter): stay on the
+    // same delay path so a 5 ms latency stays compensated and nothing jumps.
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -33,12 +37,12 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 0.02; } // filter ring-out
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    const juce::String getProgramName(int) override { return "Default"; }
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override;
@@ -48,11 +52,18 @@ public:
     juce::AudioProcessorValueTreeState& state() { return apvts_; }
     const vk::Meters& meters() const { return denoiser_.meters(); }
 
+    // Editor settings saved with the session. Kept as atomics (not written to the
+    // parameter ValueTree from the UI) so hosts that save state from another
+    // thread never race with the editor.
+    std::atomic<int> uiTheme{0};
+    std::atomic<float> uiZoom{1.0f};
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     juce::AudioProcessorParameter* getBypassParameter() const override;
 
 private:
     vk::Params readParams() const;
+    void run(juce::AudioBuffer<float>&, bool forceDry);
 
     juce::AudioProcessorValueTreeState apvts_;
     vk::Denoiser denoiser_;

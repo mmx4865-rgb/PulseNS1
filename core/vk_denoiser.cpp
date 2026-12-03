@@ -102,7 +102,7 @@ Denoiser::~Denoiser() {
 }
 
 void Denoiser::prepare(double sampleRate, int /*maxBlockSize*/, int numChannels) {
-    fs_ = sampleRate > 0 ? sampleRate : 48000.0;
+    fs_ = (std::isfinite(sampleRate) && sampleRate >= 8000.0 && sampleRate <= 768000.0) ? sampleRate : 48000.0;
     numCh_ = std::max(1, numChannels);
 
     // FIR length ~10.7 ms regardless of sample rate (power of two).
@@ -378,6 +378,11 @@ void Denoiser::designFilter() {
 void Denoiser::process(float* const* ch, int numChannels, int numSamples) {
     numChannels = std::min(numChannels, numCh_);
     if (numChannels <= 0 || !rnn_) return;
+    // A NaN / Inf from an upstream plug-in would otherwise poison the filter
+    // history and the analysis state for good: replace it with silence.
+    for (int c = 0; c < numChannels; ++c)
+        for (int i = 0; i < numSamples; ++i)
+            if (!std::isfinite(ch[c][i])) ch[c][i] = 0.0f;
     for (int i = 0; i < numSamples; ++i) processSample(numChannels, ch, i);
 
     meters_.inputDb.store(linToDb(inPeak_), std::memory_order_relaxed);

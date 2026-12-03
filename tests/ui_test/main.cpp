@@ -106,8 +106,25 @@ int main(int argc, char** argv) {
         const auto n = ed->nativeSize();
         check(ed->getWidth() == n.x && ed->getHeight() == n.y,
               "size " + juce::String(ed->getWidth()) + " x " + juce::String(ed->getHeight()));
-        check((int)proc.state().state.getProperty("uiTheme", -1) == t, "theme stored in plug-in state");
+        check(proc.uiTheme.load() == t, "theme stored in plug-in state");
         snap(juce::String("theme_") + tName[t] + ".png", 1.0f);
+        {
+            // Paint cost of one meter refresh (the editor repaints this ~30x per second
+            // on the host's UI thread) and of a full repaint, at 100 % and 150 % zoom.
+            auto timeIt = [&](juce::Rectangle<int> area, float scale) {
+                ed->createComponentSnapshot(area, true, scale); // warm caches
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                for (int k = 0; k < 20; ++k) ed->createComponentSnapshot(area, true, scale);
+                return (juce::Time::getMillisecondCounterHiRes() - t0) / 20.0;
+            };
+            const auto live = ed->liveAreaInEditor();
+            const double full1 = timeIt(ed->getLocalBounds(), 1.0f), full15 = timeIt(ed->getLocalBounds(), 1.5f);
+            const double live1 = timeIt(live, 1.0f), live15 = timeIt(live, 1.5f), live2 = timeIt(live, 2.0f);
+            std::printf("  perf  meter tick %.2f / %.2f / %.2f ms @100/150/200%%, full repaint %.2f / %.2f ms @100/150%%\n",
+                        live1, live15, live2, full1, full15);
+            check(live2 < 6.0, "meter tick at 200 % under 6 ms (keeps the host UI responsive)");
+            check(full15 < 25.0, "full repaint at 150 % under 25 ms");
+        }
         snap(juce::String("theme_") + tName[t] + "@2x.png", 2.0f);
 
         // every control visible and inside the window
@@ -204,6 +221,23 @@ int main(int argc, char** argv) {
     std::printf("[bypass]\n");
     auto* bp = proc.getBypassParameter();
     check(bp != nullptr && bp->getName(32) == "Bypass", "host bypass parameter is exposed");
+    {
+        // Host-side bypass in Low mode: dry signal, still delayed by the reported 5 ms.
+        proc.state().getParameter(ParamID::latencyMode)->setValueNotifyingHost(1.0f);
+        juce::AudioBuffer<float> b(2, 480);
+        juce::MidiBuffer m;
+        b.clear();
+        proc.processBlock(b, m); // picks up the latency change
+        b.clear();
+        b.setSample(0, 10, 1.0f);
+        b.setSample(1, 10, 1.0f);
+        proc.processBlockBypassed(b, m);
+        int peakAt = -1;
+        for (int i = 0; i < 480; ++i) if (std::abs(b.getSample(0, i)) > 0.5f) peakAt = i;
+        check(proc.getLatencySamples() == 240 && peakAt == 250,
+              "host bypass keeps the 5 ms delay (impulse at " + juce::String(peakAt) + ")");
+        proc.state().getParameter(ParamID::latencyMode)->setValueNotifyingHost(0.0f);
+    }
 
     std::printf("[scaling]\n");
     ed->setTheme(0);

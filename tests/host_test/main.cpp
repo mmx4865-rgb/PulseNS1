@@ -9,6 +9,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <thread>
+#include <atomic>
+#include <limits>
 
 static int failures = 0;
 #define CHECK(cond, msg)                                                      \
@@ -134,6 +137,93 @@ int main(int argc, char** argv) {
         CHECK(runAudio(*q, 2, 48000, 32, false, 3.0, &rt), "block size 32");
         auto r = load(fm, path, 48000, 8192);
         CHECK(runAudio(*r, 2, 48000, 8192, false, 3.0, &rt), "block size 8192");
+    }
+
+    std::printf("[host stress]\n");
+    {
+        // NaN / Inf from an upstream plug-in, then normal audio: output must recover.
+        auto q = load(fm, path, 48000, 512);
+        q->prepareToPlay(48000, 512);
+        juce::AudioBuffer<float> b(2, 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 512; ++i) for (int c = 0; c < 2; ++c)
+            b.setSample(c, i, i % 3 == 0 ? std::numeric_limits<float>::quiet_NaN() : (i % 3 == 1 ? INFINITY : 0.1f));
+        q->processBlock(b, midi);
+        bool fin = true;
+        for (int k = 0; k < 200; ++k) {
+            for (int i = 0; i < 512; ++i) for (int c = 0; c < 2; ++c) b.setSample(c, i, 0.1f * std::sin(0.03f * (float)(k * 512 + i)));
+            q->processBlock(b, midi);
+            if (k > 5) for (int i = 0; i < 512; ++i) fin &= std::isfinite(b.getSample(0, i));
+        }
+        CHECK(fin, "recovers from NaN / Inf input");
+        juce::AudioBuffer<float> z(2, 0);
+        q->processBlock(z, midi);
+        CHECK(true, "zero-length block");
+
+        // Mono input on a stereo output (mono mic on a stereo track).
+        {
+            auto m = load(fm, path, 48000, 512);
+            juce::AudioProcessor::BusesLayout lay;
+            lay.inputBuses.add(juce::AudioChannelSet::mono());
+            lay.outputBuses.add(juce::AudioChannelSet::stereo());
+            const bool okLayout = m->setBusesLayout(lay);
+            m->prepareToPlay(48000, 512);
+            juce::AudioBuffer<float> mb(2, 512);
+            float l = 0, r = 0;
+            for (int k = 0; k < 100; ++k) {
+                for (int i = 0; i < 512; ++i) { mb.setSample(0, i, 0.2f * std::sin(0.05f * (float)(k * 512 + i))); mb.setSample(1, i, 0.0f); }
+                m->processBlock(mb, midi);
+                if (k > 50) { l += mb.getRMSLevel(0, 0, 512); r += mb.getRMSLevel(1, 0, 512); }
+            }
+            CHECK(okLayout && l > 0.01f && std::abs(l - r) < 1e-4f * l + 1e-6f,
+                  juce::String::formatted("mono in -> stereo out: both sides carry the signal (L %.3f R %.3f)", l, r).toRawUTF8());
+            m->releaseResources();
+        }
+
+        // Latency mode toggled every block (hosts restart the plug-in on latency change).
+        auto* lat = findParam(*q, "Latency Mode");
+        bool fin2 = true;
+        for (int k = 0; k < 300; ++k) {
+            if (lat) lat->setValueNotifyingHost(k % 2 ? 1.0f : 0.0f);
+            for (int i = 0; i < 512; ++i) for (int c = 0; c < 2; ++c) b.setSample(c, i, 0.05f * std::sin(0.02f * (float)i));
+            q->processBlock(b, midi);
+            for (int i = 0; i < 512; ++i) fin2 &= std::isfinite(b.getSample(1, i));
+            if (k % 50 == 0) { q->releaseResources(); q->prepareToPlay(k % 100 ? 44100 : 48000, 512); }
+        }
+        CHECK(lat != nullptr && fin2, "latency mode toggling + re-prepare");
+
+        // Audio thread runs while the UI opens, resizes and closes the editor.
+        std::atomic<bool> stop{false};
+        std::atomic<int> blocks{0};
+        q->prepareToPlay(48000, 256);
+        std::thread audio([&] {
+            juce::AudioBuffer<float> ab(2, 256);
+            juce::MidiBuffer m;
+            juce::Random r(7);
+            while (!stop) {
+                for (int i = 0; i < 256; ++i) for (int c = 0; c < 2; ++c) ab.setSample(c, i, 0.05f * (r.nextFloat() - 0.5f));
+                q->processBlock(ab, m);
+                ++blocks;
+            }
+        });
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int k = 0; k < 8; ++k) {
+            std::unique_ptr<juce::AudioProcessorEditor> ed(q->createEditorIfNeeded());
+            if (ed) {
+                ed->setVisible(true);
+                for (int sz = 0; sz < 6; ++sz) {
+                    ed->setSize(ed->getWidth() * (sz % 2 ? 11 : 9) / 10, ed->getHeight() * (sz % 2 ? 9 : 11) / 10);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(40);
+                }
+                q->editorBeingDeleted(ed.get());
+            }
+            ed.reset();
+        }
+        stop = true;
+        audio.join();
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        CHECK(blocks > 100 && ms < 20000, juce::String::formatted("editor open/resize/close x8 during audio (%d blocks, %.0f ms)", blocks.load(), ms).toRawUTF8());
+        q->releaseResources();
     }
 
     std::printf("[editor]\n");

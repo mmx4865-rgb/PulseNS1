@@ -27,6 +27,13 @@ const Rectangle<int> kRead[5] = {{109, 188, 96, 24}, {332, 188, 96, 24}, {555, 1
 const Rectangle<float> kSpectrum{48, 461, 664, 104};
 constexpr float kMeterY0 = 621, kMeterDy = 23;
 constexpr int kKnobPad = 9; // room around the knob for the scale ticks
+constexpr int kLedRows = 16;
+constexpr float kLedX0 = 58, kLedX1 = 702, kLedGap = 3.0f, kLedBottom = 547;
+constexpr float kLedW = (kLedX1 - kLedX0 - kLedGap * (kBands - 1)) / kBands;
+inline Rectangle<float> ledSeg(int b, int j) {
+    return {kLedX0 + (float)b * (kLedW + kLedGap), kLedBottom - (float)(j + 1) * 4.0f + 1.0f, kLedW, 3.0f};
+}
+inline bool ledAmber(int j) { return (float)j > kLedRows * 0.72f; }
 
 class Vintage : public Theme {
 public:
@@ -162,6 +169,12 @@ public:
             }
             g.setColour(Colours::white.withAlpha(0.07f));
             g.fillRect(w.getX(), w.getBottom(), w.getWidth(), 1.0f);
+            // unlit LED segments are static: draw them once here
+            for (int b = 0; b < kBands; ++b)
+                for (int j = 0; j < kLedRows; ++j) {
+                    g.setColour(ledAmber(j) ? col::ledAOff : col::ledGOff);
+                    g.fillRect(ledSeg(b, j));
+                }
             const char* ax[6] = {"100", "500", "1k", "4k", "8k", "17.8k"};
             const auto f = F.monoF(9.0f);
             const float x0 = 58, x1 = 702;
@@ -192,24 +205,18 @@ public:
     // ------------------------------------------------------------ meters
     void paintLive(Graphics& g, const Live& L) override {
         const auto& F = Fonts::get();
-        constexpr int rows = 16;
-        const float x0 = 58, x1 = 702, gap = 3.0f;
-        const float bw = (x1 - x0 - gap * (kBands - 1)) / kBands;
-        const float bottom = 547;
+        // lit LED segments only (unlit ones are part of the cached background)
         for (int b = 0; b < kBands; ++b) {
             const float db = 20.0f * std::log10(juce::jmax(L.bands[b], 1e-4f));
-            const int lit = juce::jlimit(0, rows, juce::roundToInt((db + 48.0f) / 48.0f * rows));
-            const float x = x0 + (float)b * (bw + gap);
-            for (int j = 0; j < rows; ++j) {
-                const bool amberRow = (float)j > rows * 0.72f;
-                const bool on = j < lit;
-                const Rectangle<float> seg(x, bottom - (float)(j + 1) * 4.0f + 1.0f, bw, 3.0f);
-                if (on) {
-                    g.setColour((amberRow ? col::ledA : col::ledG).withAlpha(0.25f));
-                    g.fillRoundedRectangle(seg.expanded(1.5f), 1.5f);
-                }
-                g.setColour(on ? (amberRow ? col::ledA : col::ledG) : (amberRow ? col::ledAOff : col::ledGOff));
-                g.fillRoundedRectangle(seg, 0.5f);
+            const int lit = juce::jlimit(0, kLedRows, juce::roundToInt((db + 48.0f) / 48.0f * kLedRows));
+            if (lit == 0) continue;
+            // one soft halo per column
+            const auto top = ledSeg(b, lit - 1), bot = ledSeg(b, 0);
+            g.setColour(col::ledG.withAlpha(0.12f));
+            g.fillRect(Rectangle<float>(top.getX() - 1.5f, top.getY() - 1.5f, kLedW + 3.0f, bot.getBottom() - top.getY() + 3.0f));
+            for (int j = 0; j < lit; ++j) {
+                g.setColour(ledAmber(j) ? col::ledA : col::ledG);
+                g.fillRect(ledSeg(b, j));
             }
         }
 

@@ -27,6 +27,10 @@ public:
     ui::Readout* readoutFor(const juce::String& paramId);
     ui::Knob* knobFor(const juce::String& paramId);
     ui::Controls& controls() { return ctl_; }
+    // Region repainted on every meter tick, in editor coordinates.
+    juce::Rectangle<int> liveAreaInEditor() const {
+        return getLocalArea(&panel_, skin_.theme->liveArea());
+    }
 
 private:
     void timerCallback() override;
@@ -64,7 +68,7 @@ private:
     ui::Controls ctl_{};
 
     // meter state
-    ui::Live live_;
+    ui::Live live_, shown_;
     int inHoldT_ = 0, outHoldT_ = 0;
     float inRaw_ = -120, outRaw_ = -120;
 

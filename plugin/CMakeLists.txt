@@ -73,7 +73,7 @@ if(PULSENS1_BUILD_HOST_TEST)
   juce_add_console_app(vk_host_test PRODUCT_NAME "vk_host_test")
   target_sources(vk_host_test PRIVATE ${CMAKE_SOURCE_DIR}/tests/host_test/main.cpp)
   target_compile_definitions(vk_host_test PRIVATE
-    JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
   target_link_libraries(vk_host_test PRIVATE juce::juce_audio_processors juce::juce_gui_basics
                         PUBLIC juce::juce_recommended_config_flags)
 endif()
