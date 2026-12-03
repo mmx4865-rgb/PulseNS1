@@ -6,56 +6,67 @@
 #include "ConsoleUI.h"
 #include "PluginProcessor.h"
 
-// PulseNS1 "vintage console" editor. Native size 760 x 849, scalable 70..150 %.
+// PulseNS1 editor with four switchable themes (A vintage console, B dark glass,
+// C cream studio, D neon holo). Every value display accepts typed input.
+// The chosen theme is stored in the plug-in state ("uiTheme"). Scalable 70..150 %.
 class PulseNS1Editor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     explicit PulseNS1Editor(PulseNS1Processor&);
     ~PulseNS1Editor() override;
 
     void resized() override;
-    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff05070a)); }
+    void paint(juce::Graphics& g) override;
 
-    static constexpr int kW = 760, kH = 849;
+    // Switch theme (0..3). Keeps the current zoom factor.
+    void setTheme(int index);
+    int theme() const { return themeIndex_; }
+    juce::Point<int> nativeSize() const { return skin_.theme->size(); }
+    float zoom() const { return zoom_; }
 
-    // Used by the host test to exercise typing into a readout.
+    // Used by the tests to drive the UI.
     ui::Readout* readoutFor(const juce::String& paramId);
+    ui::Knob* knobFor(const juce::String& paramId);
+    ui::Controls& controls() { return ctl_; }
 
 private:
     void timerCallback() override;
+    void applySizeLimits();
 
-    // Static artwork (sections, labels, wood, screws), cached as an image.
     struct Background : juce::Component {
         explicit Background(PulseNS1Editor& e) : ed(e) { setBufferedToImage(true); setInterceptsMouseClicks(false, false); }
-        void paint(juce::Graphics&) override;
+        void paint(juce::Graphics& g) override { ed.skin_.theme->paintBackground(g, ed.live_); }
         PulseNS1Editor& ed;
     };
-    // Band-gain LEDs and meter strips, repainted ~30x per second.
-    struct Live : juce::Component {
-        explicit Live(PulseNS1Editor& e) : ed(e) { setInterceptsMouseClicks(false, false); setOpaque(false); }
-        void paint(juce::Graphics&) override;
+    struct LiveLayer : juce::Component {
+        explicit LiveLayer(PulseNS1Editor& e) : ed(e) { setInterceptsMouseClicks(false, false); }
+        void paint(juce::Graphics& g) override { ed.skin_.theme->paintLive(g, ed.live_); }
         PulseNS1Editor& ed;
     };
 
     PulseNS1Processor& proc_;
-    ui::ConsoleLookAndFeel lnf_;
+    ui::Skin skin_;
+    std::unique_ptr<ui::Theme> themeObj_;
+    int themeIndex_ = 0;
+    float zoom_ = 1.0f;
+    bool settingTheme_ = false;
+
+    ui::SkinLookAndFeel lnf_{skin_};
     juce::TooltipWindow tooltips_{this, 600};
     juce::Component panel_;
     Background bg_{*this};
-    Live live_{*this};
+    LiveLayer liveLayer_{*this};
 
-    ui::Knob kReduction_, kClickRed_, kClickThr_, kBreathLvl_, kMix_;
-    ui::Readout rReduction_, rClickRed_, rClickThr_, rBreathLvl_, rMix_;
-    ui::LampKey breathKey_;
-    ui::SlideSwitch latency_;
-    ui::BigKey bypass_;
+    std::unique_ptr<ui::Knob> knobs_[ui::kNumCtl];
+    std::unique_ptr<ui::Readout> reads_[ui::kNumCtl];
+    ui::Key breath_, bypass_;
+    ui::Selector latency_;
+    ui::ThemePicker picker_{skin_};
+    ui::Controls ctl_{};
 
     // meter state
-    float bands_[vk::kNumBands] = {};
-    float in_ = -120, out_ = -120, inHold_ = -120, outHold_ = -120;
+    ui::Live live_;
     int inHoldT_ = 0, outHoldT_ = 0;
-    float nr_ = 0, click_ = 0, breath_ = 0, open_ = 0, vad_ = 0;
-    double shownRate_ = 0;
-    int shownLatency_ = -1;
+    float inRaw_ = -120, outRaw_ = -120;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PulseNS1Editor)
 };

@@ -39,12 +39,22 @@ juce_add_binary_data(PulseNS1Fonts SOURCES
   Resources/fonts/IBMPlexMono-Regular.ttf
   Resources/fonts/IBMPlexMono-Medium.ttf
   Resources/fonts/IBMPlexSansKR-Regular.ttf
-  Resources/fonts/IBMPlexSansKR-SemiBold.ttf)
+  Resources/fonts/IBMPlexSansKR-SemiBold.ttf
+  Resources/fonts/Inter-Light.ttf
+  Resources/fonts/Inter-Regular.ttf
+  Resources/fonts/Inter-Medium.ttf)
+
+set(PULSENS1_UI_SOURCES
+  Source/PluginEditor.cpp
+  Source/ConsoleUI.cpp
+  Source/ThemeVintage.cpp
+  Source/ThemeGlass.cpp
+  Source/ThemeCream.cpp
+  Source/ThemeNeon.cpp)
 
 target_sources(PulseNS1 PRIVATE
   Source/PluginProcessor.cpp
-  Source/PluginEditor.cpp
-  Source/ConsoleUI.cpp)
+  ${PULSENS1_UI_SOURCES})
 
 target_compile_definitions(PulseNS1 PUBLIC
   JUCE_WEB_BROWSER=0
@@ -74,7 +84,7 @@ if(PULSENS1_BUILD_HOST_TEST)
   juce_add_console_app(vk_ui_test PRODUCT_NAME "vk_ui_test")
   target_sources(vk_ui_test PRIVATE
     ${CMAKE_SOURCE_DIR}/tests/ui_test/main.cpp
-    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ConsoleUI.cpp)
+    Source/PluginProcessor.cpp ${PULSENS1_UI_SOURCES})
   target_include_directories(vk_ui_test PRIVATE Source)
   target_compile_definitions(vk_ui_test PRIVATE
     JucePlugin_Name="PulseNS1" JucePlugin_VersionString="${PROJECT_VERSION}"
