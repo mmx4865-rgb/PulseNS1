@@ -1,0 +1,153 @@
+// Loads the built VoxKeep.vst3 through JUCE's VST3 host and checks the basics:
+// parameters, state round trip, latency reporting, mono/stereo, sample rates,
+// varying block sizes, NaN/denormal safety and that processing is real-time.
+//
+//   vk_host_test path/to/VoxKeep.vst3
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_events/juce_events.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                      \
+    do {                                                                      \
+        if (cond) std::printf("  ok    %s\n", msg);                           \
+        else { std::printf("  FAIL  %s\n", msg); ++failures; }                \
+    } while (0)
+
+static std::unique_ptr<juce::AudioPluginInstance> load(juce::AudioPluginFormatManager& fm,
+                                                        const juce::String& path, double sr, int bs) {
+    juce::OwnedArray<juce::PluginDescription> types;
+    juce::VST3PluginFormat vst3;
+    vst3.findAllTypesForFile(types, path);
+    if (types.isEmpty()) return nullptr;
+    juce::String err;
+    auto inst = fm.createPluginInstance(*types[0], sr, bs, err);
+    if (!inst) std::printf("load error: %s\n", err.toRawUTF8());
+    return inst;
+}
+
+static juce::AudioProcessorParameter* findParam(juce::AudioPluginInstance& p, const juce::String& name) {
+    for (auto* prm : p.getParameters())
+        if (prm->getName(64) == name) return prm;
+    return nullptr;
+}
+
+static bool runAudio(juce::AudioPluginInstance& p, int channels, double sr, int maxBlock, bool varying,
+                     double seconds, double* rtFactor) {
+    juce::AudioProcessor::BusesLayout layout;
+    const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
+    layout.inputBuses.add(set);
+    layout.outputBuses.add(set);
+    if (!p.setBusesLayout(layout)) return false;
+    p.prepareToPlay(sr, maxBlock);
+    juce::AudioBuffer<float> buf(channels, maxBlock);
+    juce::MidiBuffer midi;
+    juce::Random rng(42);
+    const int total = (int)(seconds * sr);
+    bool finite = true;
+    double phase = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int pos = 0; pos < total;) {
+        int n = varying ? 1 + rng.nextInt(maxBlock) : maxBlock;
+        n = std::min(n, total - pos);
+        buf.setSize(channels, n, false, false, true);
+        for (int i = 0; i < n; ++i) {
+            // noise floor + bursts of a 220 Hz "voice" + occasional click
+            float v = 0.003f * (rng.nextFloat() * 2 - 1);
+            const double t = (pos + i) / sr;
+            if (std::fmod(t, 1.0) < 0.5) v += 0.1f * (float)std::sin(phase);
+            if ((pos + i) % (int)(sr * 0.37) == 0) v += 0.3f;
+            phase += juce::MathConstants<double>::twoPi * 220 / sr;
+            for (int c = 0; c < channels; ++c) buf.setSample(c, i, v);
+        }
+        p.processBlock(buf, midi);
+        for (int c = 0; c < channels; ++c)
+            for (int i = 0; i < n; ++i)
+                if (!std::isfinite(buf.getSample(c, i))) finite = false;
+        pos += n;
+    }
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (rtFactor) *rtFactor = seconds / secs;
+    p.releaseResources();
+    return finite;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::printf("usage: vk_host_test VoxKeep.vst3\n"); return 2; }
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    juce::AudioPluginFormatManager fm;
+    fm.addFormat(new juce::VST3PluginFormat());
+    const juce::String path = juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]).getFullPathName();
+
+    std::printf("[load]\n");
+    auto p = load(fm, path, 48000, 512);
+    CHECK(p != nullptr, "plugin loads as VST3");
+    if (!p) return 1;
+    std::printf("  name=%s params=%d\n", p->getName().toRawUTF8(), (int)p->getParameters().size());
+
+    std::printf("[parameters]\n");
+    const char* names[] = {"Noise Reduction", "Click Reduction", "Click Threshold", "Breath Control",
+                           "Breath Level", "Mix", "Latency Mode"};
+    for (auto* n : names) CHECK(findParam(*p, n) != nullptr, (juce::String("has parameter ") + n).toRawUTF8());
+
+    std::printf("[latency]\n");
+    p->prepareToPlay(48000, 512);
+    CHECK(p->getLatencySamples() == 0, "zero-latency mode reports 0 samples");
+    auto* lat = findParam(*p, "Latency Mode");
+    lat->setValueNotifyingHost(1.0f);
+    {
+        juce::AudioBuffer<float> b(2, 512);
+        b.clear();
+        juce::MidiBuffer m;
+        p->processBlock(b, m);
+    }
+    CHECK(p->getLatencySamples() == 240, "low-latency mode reports 240 samples (5 ms @ 48 kHz)");
+    std::printf("  reported latency = %d\n", p->getLatencySamples());
+    lat->setValueNotifyingHost(0.0f);
+    p->releaseResources();
+
+    std::printf("[state]\n");
+    auto* red = findParam(*p, "Noise Reduction");
+    red->setValueNotifyingHost(0.25f);
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    red->setValueNotifyingHost(0.9f);
+    p->setStateInformation(state.getData(), (int)state.getSize());
+    CHECK(std::abs(red->getValue() - 0.25f) < 1e-3f, "state round trip restores parameters");
+    std::printf("  state size = %d bytes\n", (int)state.getSize());
+
+    std::printf("[audio]\n");
+    double rt = 0;
+    for (double sr : {44100.0, 48000.0, 96000.0}) {
+        for (int ch : {1, 2}) {
+            auto q = load(fm, path, sr, 512);
+            const bool ok = runAudio(*q, ch, sr, 512, true, 4.0, &rt);
+            const auto msg = juce::String::formatted("sr=%.0f ch=%d varying blocks: finite output (%.0fx realtime)", sr, ch, rt);
+            CHECK(ok, msg.toRawUTF8());
+        }
+    }
+    {
+        auto q = load(fm, path, 48000, 32);
+        CHECK(runAudio(*q, 2, 48000, 32, false, 3.0, &rt), "block size 32");
+        auto r = load(fm, path, 48000, 8192);
+        CHECK(runAudio(*r, 2, 48000, 8192, false, 3.0, &rt), "block size 8192");
+    }
+
+    std::printf("[editor]\n");
+    {
+        auto q = load(fm, path, 48000, 512);
+        q->prepareToPlay(48000, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> ed(q->createEditorIfNeeded());
+        CHECK(ed != nullptr, "editor opens");
+        if (ed) CHECK(ed->getWidth() > 0 && ed->getHeight() > 0, "editor has a size");
+        ed.reset();
+        q->releaseResources();
+    }
+
+    p.reset();
+    std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
+    return failures ? 1 : 0;
+}

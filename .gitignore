@@ -1,0 +1,6 @@
+build/
+build-*/
+dist/
+*.wav
+!demo_audio/*.wav
+.DS_Store

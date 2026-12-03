@@ -1,0 +1,78 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+            extra: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - os: ubuntu-24.04
+            name: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev xvfb
+
+      - name: Cache RNNoise model
+        uses: actions/cache@v4
+        with:
+          path: build/rnnoise_model
+          key: rnnoise-model-${{ hashFiles('third_party/rnnoise/MODEL_VERSION') }}
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVOXKEEP_BUILD_HOST_TEST=ON ${{ matrix.extra }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Offline smoke test
+        shell: bash
+        run: |
+          TOOL=$(find build -type f \( -name vk_offline -o -name vk_offline.exe \) | head -1)
+          python3 - <<'PY'
+          import math, struct, random
+          sr = 48000; n = sr * 3; random.seed(1)
+          data = bytearray()
+          for i in range(n):
+              v = 0.003 * (random.random() * 2 - 1)
+              if (i // (sr // 2)) % 2: v += 0.1 * math.sin(2 * math.pi * 220 * i / sr)
+              data += struct.pack('<f', v)
+          hdr = b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 3, 1, sr, sr * 4, 4, 32) + b'data' + struct.pack('<I', len(data))
+          open('smoke_in.wav', 'wb').write(hdr + data)
+          PY
+          "$TOOL" smoke_in.wav smoke_out.wav
+
+      - name: VST3 host test
+        shell: bash
+        run: |
+          TEST=$(find build -type f \( -name vk_host_test -o -name vk_host_test.exe \) | head -1)
+          VST3=$(find build -type d -name VoxKeep.vst3 | head -1)
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$TEST" "$VST3"; else "$TEST" "$VST3"; fi
+
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R "$(find build -type d -name VoxKeep.vst3 | head -1)" dist/
+          if [ "$RUNNER_OS" = "macOS" ]; then cp -R "$(find build -type d -name VoxKeep.component | head -1)" dist/ || true; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoxKeep-${{ matrix.name }}
+          path: dist
