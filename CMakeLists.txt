@@ -55,7 +55,12 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT CMAKE_OSX_ARC
                                     ${RNN_SRC}/x86/nnet_sse4_1.c ${RNN_SRC}/x86/nnet_avx2.c)
   target_compile_definitions(vk_rnnoise PRIVATE RNN_ENABLE_X86_RTCD=1 CPU_INFO_BY_ASM=1)
   if(MSVC)
-    set_source_files_properties(${RNN_SRC}/x86/nnet_avx2.c PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    # MSVC never defines __SSE4_1__; upstream's x86_arch_macros.h derives it from these.
+    set_source_files_properties(${RNN_SRC}/x86/nnet_sse4_1.c PROPERTIES
+      COMPILE_DEFINITIONS "OPUS_X86_MAY_HAVE_SSE;OPUS_X86_MAY_HAVE_SSE2;OPUS_X86_MAY_HAVE_SSE4_1")
+    set_source_files_properties(${RNN_SRC}/x86/nnet_avx2.c PROPERTIES
+      COMPILE_OPTIONS "/arch:AVX2"
+      COMPILE_DEFINITIONS "OPUS_X86_MAY_HAVE_SSE;OPUS_X86_MAY_HAVE_SSE2;OPUS_X86_MAY_HAVE_SSE4_1")
   else()
     set_source_files_properties(${RNN_SRC}/x86/nnet_sse4_1.c PROPERTIES COMPILE_OPTIONS "-msse4.1")
     set_source_files_properties(${RNN_SRC}/x86/nnet_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-mavx2")
