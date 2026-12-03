@@ -97,9 +97,12 @@ jobs:
           set -e
           tail -40 auval.txt
           if [ $rc -ne 0 ]; then
-            # surface the reason as public annotations
-            grep -i -E "fatal|error|fail|didn't|cannot|bad |invalid|mismatch|exceed|not " auval.txt | grep -v -i "^ *pass" | head -9 | while IFS= read -r l; do echo "::error::auval: $l"; done
-            grep -v -E "^\s*$" auval.txt | tail -10 | while IFS= read -r l; do echo "::notice::auval tail: $l"; done
+            # surface the reason as public annotations (pipelines must not abort the step)
+            set +e +o pipefail
+            echo "::error::auval exit code $rc ($(wc -l < auval.txt) lines of output)"
+            grep -i -E "fatal|error|fail|didn't|cannot|bad |invalid|mismatch|exceed|crash|signal" auval.txt | head -8 | while IFS= read -r l; do echo "::error::auval: $l"; done
+            grep -v -E "^[[:space:]]*$" auval.txt | tail -10 | while IFS= read -r l; do echo "::notice::auval tail: $l"; done
+            ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i auval | head -3 | while IFS= read -r l; do echo "::warning::crash report: $l"; done
             exit $rc
           fi
 
