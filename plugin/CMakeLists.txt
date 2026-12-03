@@ -12,24 +12,26 @@ else()
   FetchContent_MakeAvailable(juce)
 endif()
 
+# AU (Logic Pro / GarageBand) on macOS. Formats must be known to juce_add_plugin:
+# appending to JUCE_FORMATS afterwards does not create the AU target.
+set(PULSENS1_FORMATS VST3 Standalone)
+if(APPLE)
+  list(APPEND PULSENS1_FORMATS AU)
+endif()
+
 juce_add_plugin(PulseNS1
   COMPANY_NAME "PulseNS1"
   BUNDLE_ID "com.pulsens1.denoiser"
   PLUGIN_MANUFACTURER_CODE Plns
   PLUGIN_CODE Pns1
   PRODUCT_NAME "PulseNS1"
-  FORMATS VST3 Standalone
+  FORMATS ${PULSENS1_FORMATS}
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
   IS_MIDI_EFFECT FALSE
   VST3_CATEGORIES Fx Restoration
   COPY_PLUGIN_AFTER_BUILD FALSE)
-
-if(APPLE)
-  # AU as well on macOS
-  set_property(TARGET PulseNS1 APPEND PROPERTY JUCE_FORMATS AU)
-endif()
 
 # Fonts (SIL Open Font License, see Resources/fonts/OFL-*.txt).
 # IBM Plex Sans KR is subset to ASCII + the 2,350 KS X 1001 Hangul syllables.

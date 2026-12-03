@@ -76,17 +76,21 @@ jobs:
         shell: bash
         run: |
           # Apple Silicon refuses to load unsigned plug-in bundles (Logic, Ableton, ...).
-          for b in $(find build -type d \( -name PulseNS1.component -o -name PulseNS1.vst3 \) -path "*Release*"); do
+          for b in $(find build -type d \( -name PulseNS1.component -o -name PulseNS1.vst3 -o -name PulseNS1.app \) -prune); do
             codesign --force --deep --sign - "$b"
             codesign --verify --deep --strict --verbose=2 "$b"
+            n=$((${n:-0}+1))
           done
+          if [ "${n:-0}" -lt 2 ]; then echo "::error::expected VST3 + AU bundles to sign, found ${n:-0}"; exit 1; fi
 
       - name: AU validation (Logic / GarageBand)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "$(find build -type d -name PulseNS1.component -path "*Release*" | head -1)" ~/Library/Audio/Plug-Ins/Components/
+          COMP=$(find build -type d -name PulseNS1.component | head -1)
+          if [ -z "$COMP" ]; then echo "::error::PulseNS1.component was not built"; exit 1; fi
+          cp -R "$COMP" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 3
           auval -a > auval_list.txt 2>&1 || true
