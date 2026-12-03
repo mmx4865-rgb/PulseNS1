@@ -60,7 +60,23 @@ in ─┬─[look-ahead 0 / 5 ms]─┬─[최소위상 FIR ← 32밴드 게인]
 | `vad`, `voicing` | 음성 확률, 피치 상관 |
 | `inputDb`, `outputDb` | 블록 피크 레벨 |
 
-현재 에디터(`PluginEditor.cpp`)는 **임시**입니다. JUCE 기본 파라미터 목록에 미터 몇 개를 붙여 둔 것이니, 이 파일을 새 UI로 교체하시면 됩니다.
+### UI (4종 테마)
+
+창 오른쪽 위 **A | B | C | D** 버튼으로 바로 바꿉니다. 고른 테마와 창 크기(70~150 %)는 프로젝트(세션)에 함께 저장됩니다.
+
+| 테마 | 모양 | 조작 |
+|---|---|---|
+| A 빈티지 콘솔 | 노브, 앰버 숫자창, 램프 키 | 노브 위아래 드래그 |
+| B 다크 글래스 | 카드 + 페이더 | 페이더 클릭(그 위치로 이동)·좌우 드래그 |
+| C 크림 스튜디오 | 얇은 페이더 + 주황 사각 손잡이 | 페이더 클릭·좌우 드래그 |
+| D 네온 홀로 | 링 다이얼(빛 호가 값만큼 차오름) + 페이더 | 다이얼 위/오른쪽 드래그 = 증가 |
+
+모든 테마 공통:
+- **숫자(dB / %)를 클릭하면 직접 입력**할 수 있습니다. `18`, `+18`, `18 dB`, `-30dBFS`, `75%`, `12,5` 형태를 받으며, Enter는 적용, Esc는 취소입니다. 범위를 넘으면 최대/최소로 맞춥니다. Breath Level은 `12`와 `-12`를 같은 값(말소리보다 12 dB 아래)으로 받습니다.
+- 마우스 휠로 조절하고, 더블클릭하면 기본값으로 돌아갑니다.
+- BYPASS는 호스트의 바이패스와 연결되어 있고, 지연 시간은 유지됩니다.
+
+소스: `plugin/Source/ConsoleUI.*`(공통 컨트롤), `Theme*.cpp`(테마별 배치·그리기), `PluginEditor.*`.
 
 ## 3. 빌드
 
@@ -90,6 +106,9 @@ python3 tests/evaluate.py build/vk_offline scene/
 
 # VST3를 JUCE 호스트로 로드해서 검사 (-DPULSENS1_BUILD_HOST_TEST=ON)
 build/plugin/vk_host_test_artefacts/Release/vk_host_test build/plugin/PulseNS1_artefacts/Release/VST3/PulseNS1.vst3
+
+# UI 검사: 4개 테마 화면 PNG 저장, 숫자 직접 입력, 페이더/다이얼 드래그, 테마 저장
+build/plugin/vk_ui_test_artefacts/Release/vk_ui_test demo_audio/1_input_original.wav ui_shots 6
 ```
 
 ### 테스트 결과 (Linux, 48 kHz)
@@ -137,4 +156,5 @@ CPU: 48 kHz 모노 기준 실시간의 약 30배, 즉 코어 하나의 약 3%입
 
 - RNNoise: BSD-3-Clause (`third_party/rnnoise/COPYING`). PulseNS1는 `rnnoise_analyze_frame()`만 추가했습니다.
 - JUCE 8: **AGPLv3 또는 상용 라이선스.** 소스를 공개하지 않고 배포·판매하려면 JUCE 상용 라이선스가 필요합니다.
+- 글꼴(SIL OFL 1.1): Barlow Condensed, IBM Plex Mono / Sans KR(한글 2,350자 서브셋), Inter(라틴 서브셋). `plugin/Resources/fonts/OFL-*.txt`
 - PulseNS1 자체 코드의 라이선스는 아직 정하지 않았습니다.

@@ -65,6 +65,12 @@ jobs:
           VST3=$(find build -type d -name PulseNS1.vst3 | head -1)
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$TEST" "$VST3"; else "$TEST" "$VST3"; fi
 
+      - name: UI test (4 themes, typed values, fader drag)
+        shell: bash
+        run: |
+          TEST=$(find build -type f \( -name vk_ui_test -o -name vk_ui_test.exe \) | head -1)
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$TEST" smoke_in.wav ui_shots 3; else "$TEST" smoke_in.wav ui_shots 3; fi
+
       - name: Collect artifacts
         shell: bash
         run: |

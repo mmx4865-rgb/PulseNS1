@@ -153,7 +153,7 @@ private:
 };
 
 // Two-way selector bound to a choice parameter (latency mode).
-class Selector : public juce::Component, private juce::Timer {
+class Selector : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
     Selector(Skin& s, juce::AudioProcessorValueTreeState& st, const juce::String& id);
     void paint(juce::Graphics&) override;

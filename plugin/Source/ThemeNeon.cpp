@@ -231,7 +231,7 @@ public:
         }
         if (r.editing()) return;
         if (dial) {
-            glowText(g, r.valueText(), F.monoF(14.0f), cDial, b.withHeight(19.0f).translated(0, 2), Justification::centred, 0.9f, 2.0f);
+            glowText(g, r.valueText(), F.monoF(14.0f), cDial, b.withHeight(19.0f).translated(0, 2), Justification::centred, 0.6f, 1.1f);
             text(g, r.unit().toUpperCase(), F.monoF(7.5f, 0.15f), cLabel, {b.getX(), 19.0f, b.getWidth(), 9.0f},
                  Justification::centred);
         } else {
