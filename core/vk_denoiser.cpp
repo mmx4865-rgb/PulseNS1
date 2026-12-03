@@ -160,6 +160,7 @@ void Denoiser::prepare(double sampleRate, int /*maxBlockSize*/, int numChannels)
     cClickRel_  = tauCoef(0.020, fs_);
     cBreathAtk_ = tauCoef(0.030, fs_);
     cBreathRel_ = tauCoef(0.080, fs_);
+    cMix_       = tauCoef(0.010, fs_);
     classifyLen_ = std::max(1, (int)std::lround(0.003 * fs_));
     clickMaxLen_ = (int)std::lround(0.060 * fs_);
     loudMaxLen_  = (int)std::lround(0.400 * fs_);
@@ -209,6 +210,7 @@ void Denoiser::reset() {
     openTarget_ = open_ = 0.0f;
     clickTarget_ = clickGain_ = 1.0f;
     inPeak_ = outPeak_ = 0.0f;
+    mixS_ = params_.mix;
 }
 
 void Denoiser::setParams(const Params& p) {
@@ -466,7 +468,8 @@ void Denoiser::processSample(int numChannels, float* const* ch, int i) {
     const int N = firLen_;
     const bool fading = xfade_ < 1.0f;
     const float post = clickGain_ * breathGain_;
-    const float mix = params_.mix;
+    mixS_ = params_.mix + (mixS_ - params_.mix) * cMix_;
+    const float mix = mixS_;
     const int dSize = maxLookahead_ + 1;
     for (int c = 0; c < numChannels; ++c) {
         float x = ch[c][i];

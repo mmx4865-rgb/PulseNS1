@@ -36,6 +36,8 @@ APVTS::ParameterLayout PulseNS1Processor::createLayout() {
     l.add(std::make_unique<AudioParameterChoice>(
         ParameterID{ParamID::latencyMode, 1}, "Latency Mode",
         StringArray{"Zero (0 ms)", "Low (5 ms)"}, 0));
+    l.add(std::make_unique<AudioParameterBool>(
+        ParameterID{ParamID::bypass, 1}, "Bypass", false));
     return l;
 }
 
@@ -51,6 +53,7 @@ PulseNS1Processor::PulseNS1Processor()
     pBreathLvl_ = apvts_.getRawParameterValue(ParamID::breathLevel);
     pMix_       = apvts_.getRawParameterValue(ParamID::mix);
     pLatency_   = apvts_.getRawParameterValue(ParamID::latencyMode);
+    pBypass_    = apvts_.getRawParameterValue(ParamID::bypass);
 }
 
 vk::Params PulseNS1Processor::readParams() const {
@@ -62,6 +65,9 @@ vk::Params PulseNS1Processor::readParams() const {
     p.breathLevelDb    = pBreathLvl_->load();
     p.mix              = pMix_->load() / 100.0f;
     p.lowLatencyMode   = pLatency_->load() > 0.5f;
+    // Bypass = fully dry, but still through the look-ahead delay so the
+    // reported latency stays valid and the detectors keep running.
+    if (pBypass_->load() > 0.5f) p.mix = 0.0f;
     return p;
 }
 
@@ -92,6 +98,10 @@ void PulseNS1Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         setLatencySamples(lat);
     }
     denoiser_.process(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+}
+
+juce::AudioProcessorParameter* PulseNS1Processor::getBypassParameter() const {
+    return apvts_.getParameter(ParamID::bypass);
 }
 
 juce::AudioProcessorEditor* PulseNS1Processor::createEditor() {

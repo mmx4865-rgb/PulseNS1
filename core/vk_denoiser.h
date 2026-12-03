@@ -144,6 +144,7 @@ private:
     float openTarget_ = 0.0f, open_ = 0.0f;
     float clickTarget_ = 1.0f, clickGain_ = 1.0f;
     float breathGain_ = 1.0f;
+    float mixS_ = 1.0f, cMix_ = 0.0f;
     // coefficients
     float cFastRel_ = 0, cRef_ = 0, cFloorRise_ = 0;
     float cOpenAtk_ = 0, cOpenRel_ = 0, cClickAtk_ = 0, cClickRel_ = 0;

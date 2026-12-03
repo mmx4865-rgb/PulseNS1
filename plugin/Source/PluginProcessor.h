@@ -12,6 +12,7 @@ inline constexpr const char* breathControl  = "breathControl";
 inline constexpr const char* breathLevel    = "breathLevel";
 inline constexpr const char* mix            = "mix";
 inline constexpr const char* latencyMode    = "latencyMode";
+inline constexpr const char* bypass         = "bypass";
 } // namespace ParamID
 
 class PulseNS1Processor : public juce::AudioProcessor {
@@ -48,6 +49,7 @@ public:
     const vk::Meters& meters() const { return denoiser_.meters(); }
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    juce::AudioProcessorParameter* getBypassParameter() const override;
 
 private:
     vk::Params readParams() const;
@@ -63,6 +65,7 @@ private:
     std::atomic<float>* pBreathLvl_ = nullptr;
     std::atomic<float>* pMix_ = nullptr;
     std::atomic<float>* pLatency_ = nullptr;
+    std::atomic<float>* pBypass_ = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PulseNS1Processor)
 };

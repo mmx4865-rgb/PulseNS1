@@ -31,9 +31,20 @@ if(APPLE)
   set_property(TARGET PulseNS1 APPEND PROPERTY JUCE_FORMATS AU)
 endif()
 
+# Fonts (SIL Open Font License, see Resources/fonts/OFL-*.txt).
+# IBM Plex Sans KR is subset to ASCII + the 2,350 KS X 1001 Hangul syllables.
+juce_add_binary_data(PulseNS1Fonts SOURCES
+  Resources/fonts/BarlowCondensed-SemiBold.ttf
+  Resources/fonts/BarlowCondensed-Bold.ttf
+  Resources/fonts/IBMPlexMono-Regular.ttf
+  Resources/fonts/IBMPlexMono-Medium.ttf
+  Resources/fonts/IBMPlexSansKR-Regular.ttf
+  Resources/fonts/IBMPlexSansKR-SemiBold.ttf)
+
 target_sources(PulseNS1 PRIVATE
   Source/PluginProcessor.cpp
-  Source/PluginEditor.cpp)
+  Source/PluginEditor.cpp
+  Source/ConsoleUI.cpp)
 
 target_compile_definitions(PulseNS1 PUBLIC
   JUCE_WEB_BROWSER=0
@@ -42,7 +53,7 @@ target_compile_definitions(PulseNS1 PUBLIC
   JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(PulseNS1
-  PRIVATE vk_core juce::juce_audio_utils juce::juce_dsp
+  PRIVATE vk_core PulseNS1Fonts juce::juce_audio_utils juce::juce_dsp
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags
          juce::juce_recommended_warning_flags)
 
@@ -54,5 +65,20 @@ if(PULSENS1_BUILD_HOST_TEST)
   target_compile_definitions(vk_host_test PRIVATE
     JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(vk_host_test PRIVATE juce::juce_audio_processors juce::juce_gui_basics
+                        PUBLIC juce::juce_recommended_config_flags)
+endif()
+
+# UI test: builds the processor + editor directly (no plugin wrapper), renders
+# the editor to PNG and drives the type-in readouts.
+if(PULSENS1_BUILD_HOST_TEST)
+  juce_add_console_app(vk_ui_test PRODUCT_NAME "vk_ui_test")
+  target_sources(vk_ui_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/ui_test/main.cpp
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ConsoleUI.cpp)
+  target_include_directories(vk_ui_test PRIVATE Source)
+  target_compile_definitions(vk_ui_test PRIVATE
+    JucePlugin_Name="PulseNS1" JucePlugin_VersionString="${PROJECT_VERSION}"
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 PULSENS1_UI_TEST=1)
+  target_link_libraries(vk_ui_test PRIVATE vk_core PulseNS1Fonts juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
                         PUBLIC juce::juce_recommended_config_flags)
 endif()
