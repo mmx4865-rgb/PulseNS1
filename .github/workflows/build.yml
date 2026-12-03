@@ -98,18 +98,22 @@ jobs:
           tail -40 auval.txt
           if [ $rc -ne 0 ]; then
             # surface the reason as public annotations
-            grep -E "FATAL|ERROR|FAIL|WARNING|didn't|Cannot|error" auval.txt | head -8 | while IFS= read -r l; do echo "::error::auval: $l"; done
+            grep -i -E "fatal|error|fail|didn't|cannot|bad |invalid|mismatch|exceed|not " auval.txt | grep -v -i "^ *pass" | head -9 | while IFS= read -r l; do echo "::error::auval: $l"; done
+            grep -v -E "^\s*$" auval.txt | tail -10 | while IFS= read -r l; do echo "::notice::auval tail: $l"; done
             exit $rc
           fi
 
       - name: Collect artifacts
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           mkdir -p dist
           cp -R "$(find build -type d -name PulseNS1.vst3 | head -1)" dist/
+          if [ -f auval.txt ]; then cp auval.txt dist/; fi
           if [ "$RUNNER_OS" = "macOS" ]; then cp -R "$(find build -type d -name PulseNS1.component | head -1)" dist/ || true; fi
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: PulseNS1-${{ matrix.name }}
           path: dist
