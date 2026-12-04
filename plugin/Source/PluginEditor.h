@@ -48,6 +48,9 @@ private:
     };
 
     PulseNS1Processor& proc_;
+    // Fonts and shared art live as long as an editor is open (declared first, so
+    // they outlive every component below).
+    juce::SharedResourcePointer<ui::Fonts> fonts_;
     ui::Skin skin_;
     std::unique_ptr<ui::Theme> themeObj_;
     int themeIndex_ = 0;

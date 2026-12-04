@@ -231,6 +231,32 @@ int main(int argc, char** argv) {
         proc2.setStateInformation(mb.getData(), (int)mb.getSize());
         std::unique_ptr<juce::AudioProcessorEditor> e2(proc2.createEditor());
         check(dynamic_cast<PulseNS1Editor*>(e2.get())->theme() == 3, "theme is saved with the session (state blob)");
+
+        // Preset / session recall while the window is open.
+        {
+            juce::MemoryBlock m2;
+            proc.uiTheme = 2;
+            proc.getStateInformation(m2);
+            proc.uiTheme = 3;
+            ed->setTheme(3);
+            proc.setStateInformation(m2.getData(), (int)m2.getSize());
+            pump(120);
+            check(ed->theme() == 2, "open editor follows a recalled session's theme");
+        }
+
+        // Close the window while a value is being typed (Studio One / Logic close
+        // plug-in windows at any time): nothing may be left behind or run later.
+        {
+            auto* r = ed->readoutFor(ParamID::reduction);
+            r->beginEdit();
+            r->editor()->setText("12", false);
+            base.reset();
+            ed = nullptr;
+            pump(100);
+            check(true, "closing the window while typing a value");
+            base.reset(proc.createEditor());
+            ed = dynamic_cast<PulseNS1Editor*>(base.get());
+        }
     }
 
     std::printf("[bypass]\n");

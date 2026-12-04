@@ -12,18 +12,46 @@ using juce::Rectangle;
 
 juce::String kr(const char* s) { return juce::String::fromUTF8(s); }
 
-juce::Image& noiseTexture() {
-    // Fine dark grain, like the mock's SVG fractal-noise overlay.
-    static juce::Image img = [] {
-        juce::Image im(juce::Image::ARGB, 160, 160, true);
-        juce::Random r(1234);
-        juce::Image::BitmapData bd(im, juce::Image::BitmapData::writeOnly);
-        for (int y = 0; y < 160; ++y)
-            for (int x = 0; x < 160; ++x) bd.setPixelColour(x, y, Colours::black.withAlpha(0.14f + 0.28f * r.nextFloat()));
-        return im;
-    }();
-    return img;
+namespace {
+Fonts* liveFonts = nullptr; // the instance owned by the open editors, if any
 }
+
+Fonts::Fonts() {
+    auto load = [](const char* d, int n) { return juce::Typeface::createSystemTypefaceFor(d, (size_t)n); };
+    using namespace BinaryData;
+    barlowSemi = load(BarlowCondensedSemiBold_ttf, BarlowCondensedSemiBold_ttfSize);
+    barlowBold = load(BarlowCondensedBold_ttf, BarlowCondensedBold_ttfSize);
+    mono = load(IBMPlexMonoRegular_ttf, IBMPlexMonoRegular_ttfSize);
+    monoMed = load(IBMPlexMonoMedium_ttf, IBMPlexMonoMedium_ttfSize);
+    kr = load(IBMPlexSansKRRegular_ttf, IBMPlexSansKRRegular_ttfSize);
+    krSemi = load(IBMPlexSansKRSemiBold_ttf, IBMPlexSansKRSemiBold_ttfSize);
+    interLight = load(InterLight_ttf, InterLight_ttfSize);
+    inter = load(InterRegular_ttf, InterRegular_ttfSize);
+    interMed = load(InterMedium_ttf, InterMedium_ttfSize);
+
+    // Fine dark grain, like the mock's SVG fractal-noise overlay.
+    noise = juce::Image(juce::Image::ARGB, 160, 160, true);
+    juce::Random r(1234);
+    juce::Image::BitmapData bd(noise, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < 160; ++y)
+        for (int x = 0; x < 160; ++x) bd.setPixelColour(x, y, Colours::black.withAlpha(0.14f + 0.28f * r.nextFloat()));
+    liveFonts = this;
+}
+
+Fonts::~Fonts() {
+    if (liveFonts == this) liveFonts = nullptr;
+}
+
+Fonts& Fonts::get() {
+    if (liveFonts != nullptr) return *liveFonts;
+    // No editor holds the resources (should not happen while painting). Fall back
+    // to an instance that is deliberately never destroyed: no static destructor.
+    jassertfalse;
+    static Fonts* fallback = new Fonts();
+    return *fallback;
+}
+
+juce::Image& noiseTexture() { return Fonts::get().noise; }
 
 void fillNoise(Graphics& g, Rectangle<float> r, Colour base) {
     g.setColour(base);
@@ -155,9 +183,19 @@ Readout::Readout(Skin& s, Knob& k, juce::String unit, int decimals, float displa
     knob_.addListener(this);
     setMouseCursor(juce::MouseCursor::IBeamCursor);
     setTooltip(kr("클릭해서 값을 직접 입력 (Enter 적용 / Esc 취소)"));
+    // One text box per readout, created once and only shown / hidden. Deleting it
+    // asynchronously (from its own callbacks) could run after the window closed or
+    // after the host unloaded the plug-in.
+    editor_ = std::make_unique<juce::TextEditor>();
+    editor_->setInputRestrictions(12, "+-.,0123456789dDbBfFsS% ");
+    editor_->addListener(this);
+    addChildComponent(*editor_);
 }
 
-Readout::~Readout() { knob_.removeListener(this); }
+Readout::~Readout() {
+    editor_->removeListener(this);
+    knob_.removeListener(this);
+}
 
 juce::String Readout::valueText(bool withPlus) const {
     const double v = knob_.getValue() * sign_;
@@ -171,31 +209,29 @@ bool Readout::parse(const juce::String& s, float sign, double& out) {
     if (t.isEmpty() || !t.containsAnyOf("0123456789")) return false;
     if (!t.removeCharacters("+-.0123456789").isEmpty()) return false;
     double v = t.getDoubleValue();
+    if (!std::isfinite(v)) return false;
     if (sign < 0) v = std::abs(v); // Breath Level "-12 dB below speech": accept 12 or -12
     out = v;
     return true;
 }
 
 void Readout::paint(Graphics& g) {
-    if (skin_.theme) skin_.theme->drawReadout(g, *this, isMouseOver(true) && editor_ == nullptr);
+    if (skin_.theme) skin_.theme->drawReadout(g, *this, isMouseOver(true) && !editing());
 }
 
 void Readout::resized() {
-    if (editor_) editor_->setBounds(getLocalBounds());
+    editor_->setBounds(getLocalBounds());
 }
 
 void Readout::mouseUp(const juce::MouseEvent& e) {
-    if (e.mouseWasClicked() && editor_ == nullptr) beginEdit();
+    if (e.mouseWasClicked() && !editing()) beginEdit();
 }
 
 void Readout::beginEdit() {
-    editor_ = std::make_unique<juce::TextEditor>();
     auto& ed = *editor_;
-    ed.setInputRestrictions(12, "+-.,0123456789dDbBfFsS% ");
     if (skin_.theme) skin_.theme->styleEditor(ed, *this);
     ed.setText(valueText(false), false);
-    ed.addListener(this);
-    addAndMakeVisible(ed);
+    ed.setVisible(true);
     resized();
     ed.grabKeyboardFocus();
     ed.selectAll();
@@ -203,7 +239,7 @@ void Readout::beginEdit() {
 }
 
 void Readout::commit() {
-    if (editor_ == nullptr) return;
+    if (!editing()) return;
     double v = 0.0;
     if (parse(editor_->getText(), sign_, v)) {
         const auto range = knob_.getRange();
@@ -213,11 +249,8 @@ void Readout::commit() {
 }
 
 void Readout::cancel() {
-    if (editor_ == nullptr) return;
-    editor_->removeListener(this);
-    editor_->setVisible(false);
-    // Delete asynchronously: we may be inside the editor's own callback.
-    juce::MessageManager::callAsync([p = editor_.release()] { delete p; });
+    if (!editing()) return;
+    editor_->setVisible(false); // hiding is safe inside the editor's own callbacks
     repaint();
 }
 
@@ -280,15 +313,16 @@ void ThemePicker::paint(Graphics& g) {
     if (skin_.theme) skin_.theme->drawPicker(g, *this);
 }
 
-void ThemePicker::mouseDown(const juce::MouseEvent& e) {
+void ThemePicker::mouseDown(const juce::MouseEvent& e) { pressed_ = segAt(e.x); }
+
+void ThemePicker::mouseUp(const juce::MouseEvent& e) {
+    // Switch on release over the same segment. Synchronous on purpose: the editor
+    // only re-positions the controls (nothing is deleted), and no message is left
+    // queued that could outlive the window or the plug-in.
     const int i = segAt(e.x);
-    if (i != current && onPick) {
-        // The editor rebuilds the layout: defer so we are not inside our own handler.
-        juce::Component::SafePointer<ThemePicker> self(this);
-        juce::MessageManager::callAsync([self, i] {
-            if (self && self->onPick) self->onPick(i);
-        });
-    }
+    const bool same = i == pressed_ && getLocalBounds().contains(e.getPosition());
+    pressed_ = -1;
+    if (same && i != current && onPick) onPick(i);
 }
 
 } // namespace ui

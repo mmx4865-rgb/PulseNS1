@@ -126,8 +126,9 @@ int main(int argc, char** argv) {
 
     std::printf("[audio]\n");
     double rt = 0;
-    for (double sr : {44100.0, 48000.0, 96000.0}) {
+    for (double sr : {22050.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
         for (int ch : {1, 2}) {
+            if ((sr < 44100.0 || sr > 96000.0) && ch == 1) continue; // edge rates: stereo only
             auto q = load(fm, path, sr, 512);
             const bool ok = runAudio(*q, ch, sr, 512, true, 4.0, &rt);
             const auto msg = juce::String::formatted("sr=%.0f ch=%d varying blocks: finite output (%.0fx realtime)", sr, ch, rt);
@@ -193,6 +194,37 @@ int main(int argc, char** argv) {
             if (k % 50 == 0) { q->releaseResources(); q->prepareToPlay(k % 100 ? 44100 : 48000, 512); }
         }
         CHECK(lat != nullptr && fin2, "latency mode toggling + re-prepare");
+
+        // Switching latency mode while audio plays must not click: no jump larger
+        // than the signal itself makes, and no stale audio from an old delay line.
+        {
+            auto s2 = load(fm, path, 48000, 256);
+            s2->prepareToPlay(48000, 256);
+            auto* mixP = findParam(*s2, "Mix");
+            auto* latP = findParam(*s2, "Latency Mode");
+            if (mixP) mixP->setValueNotifyingHost(0.0f); // dry: only the delay path matters
+            juce::AudioBuffer<float> sb(2, 256);
+            double ph = 0;
+            float prev = 0, maxStep = 0;
+            for (int k = 0; k < 400; ++k) {
+                if (latP && (k == 100 || k == 200 || k == 300)) latP->setValueNotifyingHost(k == 200 ? 0.0f : 1.0f);
+                // between k=100..199 the signal pauses: stale audio would show as output
+                for (int i = 0; i < 256; ++i) {
+                    const float v = (k >= 150 && k < 200) ? 0.0f : 0.25f * (float)std::sin(ph);
+                    ph += juce::MathConstants<double>::twoPi * 440.0 / 48000.0;
+                    sb.setSample(0, i, v); sb.setSample(1, i, v);
+                }
+                s2->processBlock(sb, midi);
+                for (int i = 0; i < 256; ++i) {
+                    const float y = sb.getSample(0, i);
+                    if (k > 20) maxStep = std::max(maxStep, std::abs(y - prev));
+                    prev = y;
+                }
+            }
+            // a 440 Hz sine at 0.25 moves at most 0.0145 per sample
+            CHECK(maxStep < 0.03f, juce::String::formatted("latency mode switch without a click (max step %.4f)", maxStep).toRawUTF8());
+            s2->releaseResources();
+        }
 
         // Audio thread runs while the UI opens, resizes and closes the editor.
         std::atomic<bool> stop{false};

@@ -119,6 +119,9 @@ ui::Knob* PulseNS1Editor::knobFor(const juce::String& id) {
 }
 
 void PulseNS1Editor::timerCallback() {
+    // Session / preset recall while the window is open (setStateInformation).
+    if (const int t = juce::jlimit(0, kNumThemes - 1, proc_.uiTheme.load()); t != themeIndex_) setTheme(t);
+
     const auto& m = proc_.meters();
     auto smooth = [](float& v, float t, float k = 0.4f) { v += k * (t - v); };
     for (int b = 0; b < ui::kBands && b < vk::kNumBands; ++b) smooth(live_.bands[b], m.bandGain[b].load(), 0.5f);

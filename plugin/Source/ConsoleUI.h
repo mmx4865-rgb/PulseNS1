@@ -14,13 +14,17 @@
 
 namespace ui {
 
-// ---------------------------------------------------------------- fonts
+// ---------------------------------------------------------------- fonts + shared art
+// Owned through juce::SharedResourcePointer by every open editor: created with the
+// first window, released with the last one. Never a function-static, because
+// static destructors run at plug-in (DLL) unload, after JUCE has shut down its
+// font / graphics back-ends (Direct2D on Windows), which can crash or hang a host
+// on project close or exit.
 struct Fonts {
     juce::Typeface::Ptr barlowSemi, barlowBold, mono, monoMed, kr, krSemi, interLight, inter, interMed;
-    static Fonts& get() {
-        static Fonts f;
-        return f;
-    }
+    juce::Image noise; // fine dark grain overlay
+
+    static Fonts& get();
     // CSS px -> JUCE point height; CSS letter-spacing (em) -> kerning factor.
     static juce::Font make(juce::Typeface::Ptr t, float px, float spacingEm = 0.0f) {
         return juce::Font(juce::FontOptions(t).withPointHeight(px).withKerningFactor(spacingEm));
@@ -35,20 +39,9 @@ struct Fonts {
     juce::Font interF(float px, float sp = 0.0f) const { return make(inter, px, sp); }
     juce::Font interMedF(float px, float sp = 0.0f) const { return make(interMed, px, sp); }
 
-private:
-    Fonts() {
-        auto load = [](const char* d, int n) { return juce::Typeface::createSystemTypefaceFor(d, (size_t)n); };
-        using namespace BinaryData;
-        barlowSemi = load(BarlowCondensedSemiBold_ttf, BarlowCondensedSemiBold_ttfSize);
-        barlowBold = load(BarlowCondensedBold_ttf, BarlowCondensedBold_ttfSize);
-        mono = load(IBMPlexMonoRegular_ttf, IBMPlexMonoRegular_ttfSize);
-        monoMed = load(IBMPlexMonoMedium_ttf, IBMPlexMonoMedium_ttfSize);
-        kr = load(IBMPlexSansKRRegular_ttf, IBMPlexSansKRRegular_ttfSize);
-        krSemi = load(IBMPlexSansKRSemiBold_ttf, IBMPlexSansKRSemiBold_ttfSize);
-        interLight = load(InterLight_ttf, InterLight_ttfSize);
-        inter = load(InterRegular_ttf, InterRegular_ttfSize);
-        interMed = load(InterMedium_ttf, InterMedium_ttfSize);
-    }
+    Fonts();  // public for juce::SharedResourcePointer
+    ~Fonts();
+    JUCE_DECLARE_NON_COPYABLE(Fonts)
 };
 
 // ---------------------------------------------------------------- drawing helpers
@@ -118,7 +111,7 @@ public:
     juce::String valueText(bool withPlus = false) const;
     const juce::String& unit() const { return unit_; }
     int ctl() const { return knob_.ctl; }
-    bool editing() const { return editor_ != nullptr; }
+    bool editing() const { return editor_ != nullptr && editor_->isVisible(); }
     static bool parse(const juce::String& s, float displaySign, double& out);
 
     void beginEdit();
@@ -174,6 +167,7 @@ public:
     explicit ThemePicker(Skin& s) : skin_(s) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent& e) override { setHover(segAt(e.x)); }
     void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
     juce::String getTooltip() override;
@@ -184,6 +178,7 @@ public:
 private:
     void setHover(int h) { if (h != hover) { hover = h; repaint(); } }
     Skin& skin_;
+    int pressed_ = -1;
 };
 
 // All controls, owned by the editor; themes position and style them.

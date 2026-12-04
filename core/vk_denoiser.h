@@ -95,8 +95,11 @@ private:
     double fs_ = 48000.0;
     int    numCh_ = 1;
     Params params_;
-    int    lookahead_ = 0;
+    int    lookahead_ = 0;      // delay currently used by the audio path
+    int    lookTarget_ = 0;     // delay asked for by the latency mode (reported to the host)
     int    maxLookahead_ = 0;
+    float  switchGain_ = 1.0f;  // short fade out / in around a latency-mode switch
+    float  switchStep_ = 0.0f;
 
     // --- RNNoise analysis
     DenoiseState* rnn_ = nullptr;

@@ -165,9 +165,12 @@ void Denoiser::prepare(double sampleRate, int /*maxBlockSize*/, int numChannels)
     clickMaxLen_ = (int)std::lround(0.060 * fs_);
     loudMaxLen_  = (int)std::lround(0.400 * fs_);
     xfadeStep_   = (float)(1.0 / (0.005 * fs_));
+    switchStep_  = (float)(1.0 / (0.003 * fs_));
 
     setParams(params_);
     reset();
+    lookahead_ = lookTarget_;
+    switchGain_ = 1.0f;
 }
 
 void Denoiser::reset() {
@@ -218,10 +221,10 @@ void Denoiser::setParams(const Params& p) {
     params_.mix = std::clamp(p.mix, 0.0f, 1.0f);
     params_.reductionDb = std::clamp(p.reductionDb, 0.0f, 80.0f);
     params_.clickReductionDb = std::clamp(p.clickReductionDb, 0.0f, 40.0f);
-    lookahead_ = p.lowLatencyMode ? maxLookahead_ : 0;
+    lookTarget_ = p.lowLatencyMode ? maxLookahead_ : 0;
 }
 
-int Denoiser::getLatencySamples() const { return lookahead_; }
+int Denoiser::getLatencySamples() const { return lookTarget_; }
 
 // ---------------------------------------------------------------------------
 // Frame-rate analysis (every 10 ms of 48 kHz audio)
@@ -233,6 +236,7 @@ void Denoiser::onAnalysisFrame(const float* frame) {
         vad_ = 0.0f;
         breathFrames_ = 0;
         breathTarget_ = 1.0f;
+        meters_.vad.store(0.0f, std::memory_order_relaxed); // UI must not freeze on the last value
         return;
     }
     vad_ = vad;
@@ -498,9 +502,18 @@ void Denoiser::processSample(int numChannels, float* const* ch, int i) {
     mixS_ = params_.mix + (mixS_ - params_.mix) * cMix_;
     const float mix = mixS_;
     const int dSize = maxLookahead_ + 1;
+    // Latency mode switch: fade out (3 ms), change the delay, fade back in.
+    // The delay line is always fed, so the new delay never plays stale audio.
+    if (lookahead_ != lookTarget_) {
+        switchGain_ -= switchStep_;
+        if (switchGain_ <= 0.0f) { switchGain_ = 0.0f; lookahead_ = lookTarget_; }
+    } else if (switchGain_ < 1.0f) {
+        switchGain_ = std::min(1.0f, switchGain_ + switchStep_);
+    }
+    const float sw = switchGain_;
     for (int c = 0; c < numChannels; ++c) {
         float x = ch[c][i];
-        if (lookahead_ > 0) {
+        {
             auto& d = delay_[c];
             d[delayPos_] = x;
             int r = delayPos_ - lookahead_;
@@ -518,7 +531,7 @@ void Denoiser::processSample(int numChannels, float* const* ch, int i) {
         }
         float wet = y + open_ * (x - y);
         wet *= post;
-        const float out = wet + (1.0f - mix) * (x - wet);
+        const float out = (wet + (1.0f - mix) * (x - wet)) * sw;
         ch[c][i] = out;
         outPeak_ = std::max(outPeak_, std::fabs(out));
     }
