@@ -94,3 +94,37 @@ if(PULSENS1_BUILD_HOST_TEST)
   target_link_libraries(vk_ui_test PRIVATE vk_core PulseNS1Fonts juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
                         PUBLIC juce::juce_recommended_config_flags)
 endif()
+
+# StudioPulse (OBS obs-vst3) host test: loads the VST3 with the Steinberg SDK
+# hosting classes in the same order as StudioPulse and checks layouts, latency,
+# state, bypass and re-activation while processing. Linux only (module_linux).
+if(PULSENS1_BUILD_HOST_TEST AND UNIX AND NOT APPLE)
+  include(FetchContent)
+  set(_vst3tag v3.8.1_build_84)
+  foreach(_part base pluginterfaces public.sdk)
+    string(REPLACE "." "_" _repo ${_part})
+    FetchContent_Declare(vst3_${_repo}
+      GIT_REPOSITORY https://github.com/steinbergmedia/vst3_${_repo}.git
+      GIT_TAG ${_vst3tag}
+      GIT_SHALLOW TRUE
+      SOURCE_DIR ${CMAKE_BINARY_DIR}/vst3sdk/${_part}
+      SOURCE_SUBDIR do-not-build)
+    FetchContent_MakeAvailable(vst3_${_repo})
+  endforeach()
+  set(_s ${CMAKE_BINARY_DIR}/vst3sdk)
+  add_executable(vk_obs_host_test
+    ${CMAKE_SOURCE_DIR}/tests/obs_host_test/main.cpp
+    ${_s}/pluginterfaces/base/coreiids.cpp ${_s}/pluginterfaces/base/funknown.cpp
+    ${_s}/public.sdk/source/common/commonstringconvert.cpp ${_s}/public.sdk/source/common/memorystream.cpp
+    ${_s}/public.sdk/source/common/threadchecker_linux.cpp
+    ${_s}/public.sdk/source/vst/hosting/connectionproxy.cpp ${_s}/public.sdk/source/vst/hosting/eventlist.cpp
+    ${_s}/public.sdk/source/vst/hosting/hostclasses.cpp ${_s}/public.sdk/source/vst/hosting/module.cpp
+    ${_s}/public.sdk/source/vst/hosting/module_linux.cpp ${_s}/public.sdk/source/vst/hosting/parameterchanges.cpp
+    ${_s}/public.sdk/source/vst/hosting/pluginterfacesupport.cpp ${_s}/public.sdk/source/vst/hosting/plugprovider.cpp
+    ${_s}/public.sdk/source/vst/hosting/processdata.cpp ${_s}/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp
+    ${_s}/public.sdk/source/vst/utility/stringconvert.cpp ${_s}/public.sdk/source/vst/vstinitiids.cpp)
+  target_include_directories(vk_obs_host_test PRIVATE ${_s} ${CMAKE_SOURCE_DIR}/tools)
+  target_compile_definitions(vk_obs_host_test PRIVATE RELEASE=1)
+  find_package(Threads REQUIRED)
+  target_link_libraries(vk_obs_host_test PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+endif()

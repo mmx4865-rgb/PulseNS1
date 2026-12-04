@@ -401,7 +401,9 @@ void Denoiser::processSample(int numChannels, float* const* ch, int i) {
     // ---- mono detector input (not delayed)
     float m = 0.0f;
     for (int c = 0; c < numChannels; ++c) m += ch[c][i];
-    m /= (float)numChannels;
+    // mono / stereo: plain average. Surround (OBS 2.1 .. 7.1): a voice usually
+    // sits in only some channels, so scale by 1/sqrt(n) to keep its level.
+    m *= numChannels <= 2 ? 1.0f / (float)numChannels : 1.0f / std::sqrt((float)numChannels);
     const float a = std::fabs(m);
     inPeak_ = std::max(inPeak_, a);
 

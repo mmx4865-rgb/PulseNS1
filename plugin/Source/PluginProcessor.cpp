@@ -72,6 +72,11 @@ vk::Params PulseNS1Processor::readParams() const {
 }
 
 void PulseNS1Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    // Some hosts re-activate the plug-in from the UI thread while their audio thread
+    // is still calling process() (e.g. OBS / StudioPulse when the latency changes).
+    // The JUCE wrapper holds the callback lock around processBlock, so taking it here
+    // keeps the buffers from being re-allocated under a running process call.
+    const juce::ScopedLock sl(getCallbackLock());
     denoiser_.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     denoiser_.setParams(readParams());
     reportedLatency_ = denoiser_.getLatencySamples();
@@ -79,10 +84,14 @@ void PulseNS1Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 bool PulseNS1Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    // mono -> mono, stereo -> stereo, and mono -> stereo (mono mic on a stereo
-    // track / bus, common in Studio One, Cubase, FL Studio and OBS).
+    // Same layout in and out, 1..8 channels (mono, stereo, and the surround
+    // layouts OBS / StudioPulse use when its audio is set to 2.1 .. 7.1: a host
+    // that cannot set its own layout refuses to load the plug-in), plus
+    // mono -> stereo (mono mic on a stereo track: Studio One, Cubase, FL Studio).
+    // All channels share one set of gains, so the image is kept.
     const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    const int n = out.size();
+    if (n < 1 || n > 8 || out.isDisabled()) return false;
     return in == out || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());
 }
 

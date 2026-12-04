@@ -65,6 +65,15 @@ jobs:
           VST3=$(find build -type d -name PulseNS1.vst3 | head -1)
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$TEST" "$VST3"; else "$TEST" "$VST3"; fi
 
+      - name: StudioPulse host test (OBS obs-vst3 loading path)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          TEST=$(find build -type f -name vk_obs_host_test | head -1)
+          VST3=$(find build -type d -name PulseNS1.vst3 | head -1)
+          "$TEST" "$VST3" probe
+          "$TEST" "$VST3" race 300
+
       - name: UI test (4 themes, typed values, fader drag)
         shell: bash
         run: |
