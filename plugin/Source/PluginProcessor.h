@@ -15,10 +15,11 @@ inline constexpr const char* latencyMode    = "latencyMode";
 inline constexpr const char* bypass         = "bypass";
 } // namespace ParamID
 
-class PulseNS1Processor : public juce::AudioProcessor {
+class PulseNS1Processor : public juce::AudioProcessor,
+                          private juce::AudioProcessorValueTreeState::Listener {
 public:
     PulseNS1Processor();
-    ~PulseNS1Processor() override = default;
+    ~PulseNS1Processor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -63,11 +64,14 @@ public:
 
 private:
     vk::Params readParams() const;
+    // Latency Mode changed (any thread): report the new latency right away, so a
+    // host that is not processing (transport stopped, offline FX) updates its PDC.
+    void parameterChanged(const juce::String& id, float value) override;
     void run(juce::AudioBuffer<float>&, bool forceDry);
 
     juce::AudioProcessorValueTreeState apvts_;
     vk::Denoiser denoiser_;
-    int reportedLatency_ = -1;
+    std::atomic<int> reportedLatency_{-1};
 
     std::atomic<float>* pReduction_ = nullptr;
     std::atomic<float>* pClickRed_ = nullptr;

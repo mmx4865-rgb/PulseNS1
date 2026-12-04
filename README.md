@@ -159,6 +159,7 @@ CPU: 48 kHz 모노 기준 실시간의 약 30배, 즉 코어 하나의 약 3%입
 | 비정상 입력 | 앞 플러그인이 NaN이나 Inf를 보내도 해당 샘플을 무음으로 바꿔 상태가 망가지지 않음 |
 | Windows | C++ 런타임을 정적으로 링크하므로 VC++ 재배포 패키지가 없어도 로드됨 |
 | macOS | VST3와 AU(Logic, GarageBand). ad-hoc 서명. CI에서 Apple `auval` 실행 |
+| REAPER | 7.86(Linux)에서 렌더로 확인. 지연 보정 오차 0 샘플, 자동화로 모드를 바꿔도 정렬 유지, 바이패스 널 −157 dBFS |
 | StudioPulse | `vk_obs_host_test`가 StudioPulse(obs-vst3)와 같은 순서로 VST3를 불러 검사. StudioPulse는 플러그인 지연을 반영하지 않으므로 **Zero 모드 권장** |
 
 자동 테스트(`vk_host_test`)는 실제 DAW처럼 VST3를 불러온 뒤 다음을 검사합니다.

@@ -226,6 +226,28 @@ int main(int argc, char** argv) {
             s2->releaseResources();
         }
 
+        // Bypass already on when playback / render starts (prepare): the very first
+        // samples must be dry (REAPER render null test).
+        {
+            auto b2 = load(fm, path, 48000, 512);
+            b2->prepareToPlay(48000, 512);
+            // value arrives after prepare, with the first block (as REAPER / VST3 hosts do)
+            if (auto* bp = findParam(*b2, "Bypass")) bp->setValueNotifyingHost(1.0f);
+            juce::AudioBuffer<float> bb(2, 512), ref(2, 512);
+            float md = 0;
+            for (int k = 0; k < 20; ++k) {
+                for (int i = 0; i < 512; ++i) {
+                    const float v = 0.3f * std::sin(0.013f * (float)(k * 512 + i)) + 0.05f * std::sin(1.1f * (float)(k * 512 + i));
+                    bb.setSample(0, i, v); bb.setSample(1, i, v);
+                }
+                ref.makeCopyOf(bb);
+                b2->processBlock(bb, midi);
+                for (int i = 0; i < 512; ++i) md = std::max(md, std::abs(bb.getSample(0, i) - ref.getSample(0, i)));
+            }
+            CHECK(md < 1e-6f, juce::String::formatted("bypass is bit-transparent from the first sample after prepare (max diff %.1e)", md).toRawUTF8());
+            b2->releaseResources();
+        }
+
         // Audio thread runs while the UI opens, resizes and closes the editor.
         std::atomic<bool> stop{false};
         std::atomic<int> blocks{0};

@@ -54,6 +54,18 @@ PulseNS1Processor::PulseNS1Processor()
     pMix_       = apvts_.getRawParameterValue(ParamID::mix);
     pLatency_   = apvts_.getRawParameterValue(ParamID::latencyMode);
     pBypass_    = apvts_.getRawParameterValue(ParamID::bypass);
+    apvts_.addParameterListener(ParamID::latencyMode, this);
+}
+
+PulseNS1Processor::~PulseNS1Processor() {
+    apvts_.removeParameterListener(ParamID::latencyMode, this);
+}
+
+void PulseNS1Processor::parameterChanged(const juce::String&, float value) {
+    const double sr = getSampleRate();
+    if (sr <= 0.0) return; // not prepared yet: prepareToPlay reports it
+    const int lat = value > 0.5f ? vk::Denoiser::lowLatencySamples(sr) : 0;
+    if (reportedLatency_.exchange(lat) != lat) setLatencySamples(lat);
 }
 
 vk::Params PulseNS1Processor::readParams() const {
@@ -77,10 +89,13 @@ void PulseNS1Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     // The JUCE wrapper holds the callback lock around processBlock, so taking it here
     // keeps the buffers from being re-allocated under a running process call.
     const juce::ScopedLock sl(getCallbackLock());
-    denoiser_.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    // Parameters first: prepare() resets the smoothers (mix / bypass) to them, so
+    // processing starts at the current setting instead of ramping from defaults
+    // (bypass at playback start was not dry for ~80 ms).
     denoiser_.setParams(readParams());
+    denoiser_.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     reportedLatency_ = denoiser_.getLatencySamples();
-    setLatencySamples(reportedLatency_);
+    setLatencySamples(reportedLatency_.load());
 }
 
 bool PulseNS1Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -112,10 +127,7 @@ void PulseNS1Processor::run(juce::AudioBuffer<float>& buffer, bool forceDry) {
     if (forceDry) prm.mix = 0.0f;
     denoiser_.setParams(prm);
     const int lat = denoiser_.getLatencySamples();
-    if (lat != reportedLatency_) {
-        reportedLatency_ = lat;
-        setLatencySamples(lat);
-    }
+    if (reportedLatency_.exchange(lat) != lat) setLatencySamples(lat);
     denoiser_.process(buffer.getArrayOfWritePointers(), numOut, n);
 }
 

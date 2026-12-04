@@ -101,8 +101,14 @@ Denoiser::~Denoiser() {
     if (rnn_) rnnoise_destroy(rnn_);
 }
 
+namespace {
+double validRate(double sr) { return (std::isfinite(sr) && sr >= 8000.0 && sr <= 768000.0) ? sr : 48000.0; }
+} // namespace
+
+int Denoiser::lowLatencySamples(double sampleRate) { return (int)std::lround(0.005 * validRate(sampleRate)); }
+
 void Denoiser::prepare(double sampleRate, int /*maxBlockSize*/, int numChannels) {
-    fs_ = (std::isfinite(sampleRate) && sampleRate >= 8000.0 && sampleRate <= 768000.0) ? sampleRate : 48000.0;
+    fs_ = validRate(sampleRate);
     numCh_ = std::max(1, numChannels);
 
     // FIR length ~10.7 ms regardless of sample rate (power of two).
@@ -136,7 +142,7 @@ void Denoiser::prepare(double sampleRate, int /*maxBlockSize*/, int numChannels)
     coefB_.assign(firLen_, 0.0f);
     hist_.assign(numCh_, std::vector<float>(2 * firLen_, 0.0f));
 
-    maxLookahead_ = (int)std::lround(0.005 * fs_);
+    maxLookahead_ = lowLatencySamples(fs_);
     delay_.assign(numCh_, std::vector<float>(maxLookahead_ + 1, 0.0f));
 
     if (rnn_) rnnoise_destroy(rnn_);
@@ -214,6 +220,7 @@ void Denoiser::reset() {
     clickTarget_ = clickGain_ = 1.0f;
     inPeak_ = outPeak_ = 0.0f;
     mixS_ = params_.mix;
+    snapMix_ = true;
 }
 
 void Denoiser::setParams(const Params& p) {
@@ -387,6 +394,10 @@ void Denoiser::process(float* const* ch, int numChannels, int numSamples) {
     for (int c = 0; c < numChannels; ++c)
         for (int i = 0; i < numSamples; ++i)
             if (!std::isfinite(ch[c][i])) ch[c][i] = 0.0f;
+    // VST3 hosts often deliver parameter values with the first process() call, after
+    // prepare: take them as the starting point instead of fading from the old value
+    // (bypass / mix would otherwise ramp for ~80 ms at every playback / render start).
+    if (snapMix_ && numSamples > 0) { mixS_ = params_.mix; snapMix_ = false; }
     for (int i = 0; i < numSamples; ++i) processSample(numChannels, ch, i);
 
     meters_.inputDb.store(linToDb(inPeak_), std::memory_order_relaxed);

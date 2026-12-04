@@ -44,7 +44,7 @@ struct Handler : IComponentHandler {
     tresult PLUGIN_API queryInterface(const TUID, void**) override { return kNoInterface; }
     uint32 PLUGIN_API addRef() override { return 1; }
     uint32 PLUGIN_API release() override { return 1; }
-    int32 restarts = 0, restartCalls = 0;
+    std::atomic<int32> restarts{0}, restartCalls{0};
 };
 
 struct OBSPlugProvider : PlugProvider {
@@ -373,9 +373,12 @@ int main(int argc, char** argv) {
         h.queueParam(h.params["Latency Mode"], 1.0);
         std::vector<float> s(4800, 0.0f), a, b2;
         runSignal(h, s, a, b2, {}, 48000, nullptr);
+        // JUCE delivers restartComponent asynchronously (from its message thread): wait for it.
+        for (int w = 0; w < 200 && !(h.handler.restarts.load() & kLatencyChanged); ++w)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
         const uint32 latLow = h.proc->getLatencySamples();
         check(latLow == 240, "Low mode reports 240 samples (got " + std::to_string(latLow) + ")");
-        check(h.handler.restarts & kLatencyChanged, "Low mode asks the host to restart for the new latency (restartComponent kLatencyChanged)");
+        check(h.handler.restarts.load() & kLatencyChanged, "Low mode asks the host to restart for the new latency (restartComponent kLatencyChanged)");
         const int d1 = delayOf(h);
         check(d1 == 240, "Low mode: impulse comes out after " + std::to_string(d1) + " samples (OBS ignores reported latency)");
         h.queueParam(h.params["Latency Mode"], 0.0);

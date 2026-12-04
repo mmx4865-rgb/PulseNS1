@@ -71,6 +71,8 @@ public:
 
     void setParams(const Params& p);   // real-time safe
     int  getLatencySamples() const;    // 0 in zero-latency mode
+    // Latency of the low-latency (look-ahead) mode at a sample rate, without prepare().
+    static int lowLatencySamples(double sampleRate);
 
     // In-place processing. numChannels <= value given to prepare().
     void process(float* const* channels, int numChannels, int numSamples);
@@ -152,6 +154,7 @@ private:
     float clickTarget_ = 1.0f, clickGain_ = 1.0f;
     float breathGain_ = 1.0f;
     float mixS_ = 1.0f, cMix_ = 0.0f;
+    bool  snapMix_ = true; // first block after prepare/reset: start at the current mix, no ramp
     // coefficients
     float cFastRel_ = 0, cRef_ = 0, cFloorRise_ = 0;
     float cOpenAtk_ = 0, cOpenRel_ = 0, cClickAtk_ = 0, cClickRel_ = 0;
